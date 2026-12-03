@@ -9,7 +9,7 @@
 :root{
   --paper:#EEF0F4;  --sheet:#FAFBFD; --ink:#1E2452; --soft:#5E6386; --faint:#8C90AE;
   --rule:#D9DCE7;   --get:#0F7558;   --owe:#B23A30;
-  --note:#E3E6F5;   --noteline:rgba(30,36,82,.20); --rose:#6F79C6; --rose2:#B9913A;
+  --note:#E3E6F5;   --noteline:rgba(30,36,82,.20); --rose:#6F79C6; --rose2:#B9913A; --foil:#8A6716; --foilbg:#F3E7C8;
   --press:rgba(30,36,82,.06);
   --lift:0 1px 0 rgba(30,36,82,.05),0 8px 24px -14px rgba(30,36,82,.35);
   color-scheme:light;
@@ -18,7 +18,7 @@
   :root:not([data-theme=light]){
     --paper:#151937; --sheet:#1C2147; --ink:#E9EBF7; --soft:#A4A8CB; --faint:#7A7FA6;
     --rule:#2E3466;  --get:#4CCB9F;   --owe:#FF8A7C;
-    --note:#22285A;  --noteline:rgba(233,235,247,.18); --rose:#6C76C9; --rose2:#C9A253;
+    --note:#22285A;  --noteline:rgba(233,235,247,.18); --rose:#6C76C9; --rose2:#C9A253; --foil:#E3C170; --foilbg:#3A3550;
     --press:rgba(233,235,247,.06);
     --lift:0 1px 0 rgba(0,0,0,.2),0 10px 26px -14px rgba(0,0,0,.7);
     color-scheme:dark;
@@ -27,7 +27,7 @@
 :root[data-theme=dark]{
   --paper:#151937; --sheet:#1C2147; --ink:#E9EBF7; --soft:#A4A8CB; --faint:#7A7FA6;
   --rule:#2E3466;  --get:#4CCB9F;   --owe:#FF8A7C;
-  --note:#22285A;  --noteline:rgba(233,235,247,.18); --rose:#6C76C9; --rose2:#C9A253;
+  --note:#22285A;  --noteline:rgba(233,235,247,.18); --rose:#6C76C9; --rose2:#C9A253; --foil:#E3C170; --foilbg:#3A3550;
   --press:rgba(233,235,247,.06);
   --lift:0 1px 0 rgba(0,0,0,.2),0 10px 26px -14px rgba(0,0,0,.7);
   color-scheme:dark;
@@ -288,7 +288,7 @@ input.bad,select.bad{border-color:var(--owe);box-shadow:0 0 0 1px var(--owe)}
 .list{background:var(--sheet);border-radius:16px;box-shadow:var(--lift);margin-top:18px}
 .lrow{display:flex;align-items:center;gap:12px;padding:6px 6px 6px 16px;min-height:54px}
 .lrow+.lrow{border-top:1px solid var(--rule)}
-.lrow>span{flex:1;font-size:16px}
+.lrow>span,.lrow>label{flex:1;font-size:16px}
 .lrow input,.lrow select{width:auto;max-width:62%;border:0;background-color:transparent;text-align:right;font-weight:600;min-height:44px}
 .lrow select{text-align-last:right}
 .lrow input[type=date]{font-variant-numeric:tabular-nums}
@@ -394,3 +394,46 @@ nav button[aria-selected=true] svg{stroke-width:2}
   .sheetbg,.sbox,.syncdot.busy{animation:none}
   .rosette.draw path{animation:none;stroke-dashoffset:0}
 }
+
+/* ---------- Neu seit deinem letzten Blick ---------- */
+.newtag{
+  display:inline-block;vertical-align:2px;margin-left:6px;padding:1px 7px 2px;border-radius:999px;
+  background:var(--foilbg);color:var(--foil);font-size:11.5px;font-weight:650;font-stretch:100%;line-height:1.5;
+}
+.row.isnew::after{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:0 3px 3px 0;background:var(--rose2)}
+.gonenote{font-size:14px;color:var(--foil);background:var(--foilbg);border-radius:12px;padding:10px 14px;margin:12px 0 0}
+nav button{position:relative}
+.badge{
+  position:absolute;top:4px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:999px;
+  background:var(--rose2);color:#1E2452;font-size:11px;font-weight:700;line-height:18px;text-align:center;
+}
+
+/* ---------- Monatsabschluss ---------- */
+.pill.sm{padding:4px 11px;font-size:13px}
+.pill.quietpill{border-color:var(--rule);color:var(--soft);font-weight:550}
+.h2.month .sum:has(.pill){margin:-6px 0}
+.closedrow .ico{stroke:var(--get)}
+.closedrow .t b{font-weight:600}
+.closedrow .amt b{font-weight:500;color:var(--soft)}
+
+/* ---------- Reisebudget ---------- */
+.budget{background:var(--sheet);border-radius:16px;box-shadow:var(--lift);padding:14px 16px 13px;margin-top:2px}
+.bhead{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;color:var(--soft)}
+.bhead b{color:var(--ink);font-size:15px;font-weight:650}
+.btrack{position:relative;height:8px;border-radius:4px;background:var(--rule);margin:10px 0 9px}
+.btrack i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--ink)}
+.btrack.over i{background:var(--owe)}
+.btrack em{position:absolute;top:-4px;bottom:-4px;width:2px;margin-left:-1px;border-radius:1px;background:var(--rose2)}
+.bline{margin:0;font-size:15px}
+.bline b{font-weight:650}
+.bsub{margin:3px 0 0;font-size:13.5px;color:var(--soft)}
+
+/* Gruppenmaske: Reiseteil */
+.h2.formsec{margin-top:34px}
+.list.tight{margin-top:0}
+.fxrow{display:grid;grid-template-columns:96px 1fr 40px;gap:4px 10px;align-items:center;background:var(--sheet);border-radius:14px;box-shadow:var(--lift);padding:8px 8px 10px 12px;margin-bottom:8px}
+.fxrow select{min-height:42px;padding:8px 30px 8px 10px;font-weight:650}
+.fxrow input{min-height:42px;padding:8px 10px;text-align:right;font-weight:600}
+.fxrow button{border:0;background:none;color:var(--soft);width:40px;height:40px;border-radius:50%;cursor:pointer;font-size:16px}
+.fxrow small{grid-column:1/4;font-size:13px;color:var(--soft);padding-left:2px}
+.pill.addfx{margin-top:2px}

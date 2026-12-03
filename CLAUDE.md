@@ -16,8 +16,14 @@ Statische PWA für GitHub Pages, kein Build-Schritt, keine Abhängigkeiten. Schw
   Alle Schlüssel tragen den Präfix `kasse.`; der Service Worker löscht nur Caches mit Präfix `kasse-`.
   Einzige bewusste Ausnahme: `app.gh` (Token der Spanisch-App) wird gelesen, nie geschrieben.
 - Service Worker darf Fremd-Adressen (api.github.com, open.er-api.com) nie cachen.
-- Daten: `DB.recs` = Datensätze `{id,t,u,c,by,dev,del?}`; `t`: `g` Gruppe, `m` Mitglied, `e` Ausgabe, `p` Ausgleich.
+- Daten: `DB.recs` = Datensätze `{id,t,u,c,by,dev,del?}`; `t`: `g` Gruppe, `m` Mitglied, `e` Ausgabe, `p` Ausgleich, `c` Monatsabschluss.
+  Gruppe optional: `budget` (Cent), `from`/`to` (Reisezeitraum), `fx` {Währung: Gruppenwährung je 1 Einheit} = feste Kurse.
   Nur über `put()` ändern (setzt `u` monoton). Löschen = Grabstein `del:true`, nie aus `recs` entfernen.
+- Monatsabschluss: ID `c:<Gruppe>:<JJJJ-MM>` (fest, damit zwei Geräte denselben Datensatz schreiben). Abrechnen trägt
+  Ausgleiche mit `close:<JJJJ-MM>` zum Monatsende ein. Ein Monat gilt als abgerechnet, wenn ein Abschluss ≥ Monat existiert
+  und zu dessen Ende alle quitt sind (`monthState`); ändert sich danach etwas im Zeitraum, ist er von selbst wieder offen.
+- „Neu“: rein lokal je Gerät (`kasse.seen` je Gruppe, `kasse.seenact`, `kasse.seen0` = erster Start). Neu = von anderem
+  Gerät geschrieben und `u` nach dem letzten Blick. Gesehen wird beim Verlassen der Gruppe/Aktivität oder der App markiert.
 - Beträge sind ganze Cent. Ausgabe: `amt` in `cur`, `rate` (Gruppenwährung je 1 `cur`), `base` = round(amt·rate),
   `owe` = Anteile in Gruppenwährung, beim Speichern über `allocate()` berechnet (Summe == base, exakt).
 - Sync: eine Datei je Gerät `kasse-<DEV.id>.json` im Gist; `mergeRecs` nimmt pro Datensatz das größere `u`

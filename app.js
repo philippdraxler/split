@@ -85,6 +85,7 @@ const ICONS={
   health:'<path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/>',
   other:'<path d="M3.5 7.8 12 3.5l8.5 4.3L12 12.1zM3.5 7.8v8.4L12 20.5l8.5-4.3V7.8M12 12.1v8.4"/>',
   pay:'<path d="M4 8.5h14l-3.5-3.5M20 15.5H6l3.5 3.5"/>',
+  month:'<rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M9 3v4M15 3v4M9 15l2 2 4-4"/>',
   group:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2c3 .2 5.5 2.6 5.5 5.8"/>'
 };
 const icon=k=>'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">'+(ICONS[k]||ICONS.other)+'</svg>';
@@ -123,7 +124,7 @@ function rosette(seed,small){
   return ROSE_CACHE[key]='<svg class="rosette" viewBox="-100 -100 200 200" aria-hidden="true">'+body+'</svg>';
 }
 const CAT_GUESS=[
-  [/essen|restaurant|abend|mittag|frühstück|pizza|café|cafe|kaffee|bar|soda|bier|cerveza|brunch|döner|sushi/i,'food'],
+  [/essen|restaurant|abend|mittag|frühstück|pizza|café|cafe|kaffee|bar|soda|bier|cerveza|brunch|döner|sushi|bäcker|metzger|eis\b/i,'food'],
   [/rewe|edeka|aldi|lidl|einkauf|supermarkt|dm\b|rossmann|markt|lebensmittel|automercado|walmart/i,'shop'],
   [/miete|wohnung|möbel|ikea|haushalt/i,'home'],
   [/strom|gas|wasser|internet|handy|netflix|spotify|abo|versicherung|rundfunk/i,'util'],
@@ -146,6 +147,23 @@ if(!DEV){ DEV={id:uid(),name:/iPhone/.test(navigator.userAgent)?'iPhone':/iPad/.
 let ME=loadJ('me',{});              // pro Gruppe: welches Mitglied bin ich auf diesem Gerät
 let MYNAME=store.get('name')||'';
 const saveDB=()=>saveJ('db',DB);
+/* „Neu“: pro Gerät, wann eine Gruppe bzw. die Aktivität zuletzt angesehen wurde. Neu ist, was ein anderes Gerät
+   danach geschrieben hat. SEEN0 = erster Start auf diesem Gerät, damit beim ersten Abgleich nicht alles „neu“ ist. */
+let SEEN=loadJ('seen',{}), SEEN0=loadJ('seen0',null);
+if(!SEEN0){ SEEN0=Date.now(); saveJ('seen0',SEEN0); }
+let SEENACT=loadJ('seenact',SEEN0);
+const seenOf=g=>SEEN[g]||SEEN0;
+const isNew=(r,since)=>r.dev!==DEV.id&&r.u>since;
+function markSeen(g){ if(!g) return; SEEN[g]=Date.now(); saveJ('seen',SEEN); }
+function markActSeen(){ SEENACT=Date.now(); saveJ('seenact',SEENACT); updateBadge(); }
+const NEWT='epc';                   // Ausgaben, Ausgleiche, Abschlüsse zählen als „neu“
+function newIn(g){ const since=seenOf(g); return Object.values(DB.recs).filter(r=>r.g===g&&NEWT.includes(r.t)&&isNew(r,since)); }
+const groupIsNew=g=>g.dev!==DEV.id&&g.c>SEEN0&&!SEEN[g.id];
+function actVisible(r){ return (r.t==='e'||r.t==='p'||r.t==='c'||r.t==='g')&&DB.recs[r.g||r.id]&&(r.t==='g'||!DB.recs[r.g].del); }
+function updateBadge(){
+  const n=Object.values(DB.recs).filter(r=>actVisible(r)&&isNew(r,SEENACT)).length, b=$('actBadge');
+  b.hidden=!n||TAB==='act'; b.textContent=n>99?'99+':n;
+}
 function put(rec){
   const old=DB.recs[rec.id], now=Date.now();
   rec.c=rec.c||(old&&old.c)||now;
@@ -201,6 +219,49 @@ function settle(bal){
   }
   return out;
 }
+function balancesUntil(g,day){          // Salden mit allem bis einschließlich Stichtag
+  const bal={}; membersOf(g).forEach(m=>bal[m.id]=0);
+  for(const e of expensesOf(g)) if(e.date<=day){
+    bal[e.payer]=(bal[e.payer]||0)+e.base;
+    for(const [k,v] of Object.entries(e.owe||{})) bal[k]=(bal[k]||0)-v;
+  }
+  for(const p of paymentsOf(g)) if(p.date<=day){ bal[p.from]=(bal[p.from]||0)+p.amt; bal[p.to]=(bal[p.to]||0)-p.amt; }
+  return bal;
+}
+const zeroBal=b=>Object.values(b).every(v=>!v);
+function monthEnd(ym){ const [y,m]=ym.split('-').map(Number); return isoDay(new Date(y,m,0)); }
+const dayDiff=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5);
+/* Monatsabschluss = Datensatz c:<Gruppe>:<JJJJ-MM> (feste ID: schließen zwei Geräte gleichzeitig, bleibt es einer).
+   Ein Monat X ist abgerechnet, wenn es einen Abschluss C ≥ X gibt und zum Ende von C alle quitt waren.
+   Ändert jemand danach etwas in dem Zeitraum, ist der Monat von selbst wieder offen. */
+const closeId=(g,ym)=>'c:'+g+':'+ym;
+const closeOf=(g,ym)=>{ const r=DB.recs[closeId(g,ym)]; return r&&!r.del?r:null; };
+function monthState(g,ym,memo){
+  const closes=recs('c').filter(c=>c.g===g&&c.m>=ym).sort((a,b)=>a.m<b.m?-1:1);
+  for(const c of closes){
+    const z=memo&&c.m in memo?memo[c.m]:zeroBal(balancesUntil(g,monthEnd(c.m)));
+    if(memo) memo[c.m]=z;
+    if(z) return {settled:true,by:c};
+  }
+  return {settled:false,own:closeOf(g,ym)};
+}
+/* Reisebudget: gezählt wird, was im Zeitraum liegt (ohne Zeitraum: alles) */
+function budgetInfo(g){
+  if(!(g.budget>0)) return null;
+  const inRange=e=>(!g.from||e.date>=g.from)&&(!g.to||e.date<=g.to);
+  const spent=expensesOf(g.id).filter(inRange).reduce((a,e)=>a+e.base,0), left=g.budget-spent;
+  const B={spent,left,phase:'open'};
+  if(g.from&&g.to&&g.to>=g.from){
+    const t=isoDay(); B.days=dayDiff(g.from,g.to)+1;
+    if(t<g.from){ B.phase='before'; B.startsIn=dayDiff(t,g.from); B.perDay=Math.round(g.budget/B.days); }
+    else if(t>g.to){ B.phase='after'; }
+    else { B.phase='during'; B.day=dayDiff(g.from,t)+1; B.plan=Math.round(g.budget*B.day/B.days);
+      B.perDay=Math.max(0,Math.floor(left/(B.days-B.day+1))); }
+  }
+  return B;
+}
+const INV_CURS=['CRC','JPY','HUF','THB','MXN','CZK','ISK','KRW','IDR','COP','CLP','ARS'];
+const invOf=(cur,rate)=>rate?rate<0.05:INV_CURS.includes(cur);
 function myEffect(e,me){              // was diese Ausgabe für mich bedeutet: + bekomme ich, − schulde ich
   if(!me) return null;
   const owe=(e.owe&&e.owe[me])||0;
@@ -211,22 +272,27 @@ function myEffect(e,me){              // was diese Ausgabe für mich bedeutet: +
 let TAB='groups', CURG=null, GVIEW='list';
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.tab));
 function tab(t){
+  if(TAB==='groups'&&t!=='groups'&&!$('group').hidden) markSeen(CURG);
+  if(TAB==='act'&&t!=='act') markActSeen();
   TAB=t;
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));
   $('tab-groups').hidden=t!=='groups'; $('tab-act').hidden=t!=='act'; $('tab-set').hidden=t!=='set';
   if(t==='groups'){ if(!$('home').hidden) renderHome(); else if(!$('group').hidden) renderGroup(); }
   if(t==='act') renderAct();
   if(t==='set') renderSet();
+  updateBadge();
   scrollTo(0,0);
 }
-const SCREENS=['home','group','edit','pay','gform'];
+const SCREENS=['home','group','edit','pay','gform','month'];
 function show(id){ SCREENS.forEach(s=>$(s).hidden=s!==id); scrollTo(0,0); }
 function rerender(){                   // nach Abgleich: sichtbaren Stand neu zeichnen, Formulare nicht anfassen
+  updateBadge();
   if(TAB==='act') renderAct();
   if(TAB==='set') renderSet();
   if(TAB==='groups'){
     if(!$('home').hidden) renderHome();
     else if(!$('group').hidden){ if(!DB.recs[CURG]||DB.recs[CURG].del){ show('home'); renderHome(); } else renderGroup(); }
+    else if(!$('month').hidden&&DB.recs[CURG]&&!DB.recs[CURG].del) renderMonth();
   }
 }
 
@@ -242,7 +308,11 @@ function renderHome(){
     const b=document.createElement('button'); b.className='row';
     b.innerHTML='<span class="gico">'+rosette(g.id,true)+'</span><span class="t"><b></b><small></small></span><span class="amt"><small></small><b></b></span>';
     b.querySelector('.t b').textContent=g.name;
-    b.querySelector('.t small').textContent=n+(n===1?' Person, ':' Personen, ')+(ne||'keine')+(ne===1?' Ausgabe':' Ausgaben');
+    const nn=groupIsNew(g)?-1:newIn(g.id).length;
+    if(nn) b.querySelector('.t b').insertAdjacentHTML('beforeend',' <span class="newtag">'+(nn<0?'neu':nn+' neu')+'</span>');
+    const B=budgetInfo(g);
+    b.querySelector('.t small').textContent=B?(B.left>=0?'Noch '+money(B.left,g.cur)+' im Budget':'Budget um '+moneyAbs(B.left,g.cur)+' überschritten')
+      :n+(n===1?' Person, ':' Personen, ')+(ne||'keine')+(ne===1?' Ausgabe':' Ausgaben');
     const [lbl,cls,val]=mine===null?['','zero','']:mine>0?['du bekommst','pos',moneyAbs(mine,g.cur)]:mine<0?['du schuldest','neg',moneyAbs(mine,g.cur)]:['','zero','quitt'];
     b.querySelector('.amt small').textContent=lbl; const ab=b.querySelector('.amt b'); ab.textContent=val; ab.className=cls;
     b.onclick=()=>openGroup(g.id);
@@ -267,8 +337,9 @@ function renderHome(){
 /* ---------- Gruppe ---------- */
 function syncIfStale(){ if(SYNC&&SYNC.gist&&(!SYNC.last||Date.now()-SYNC.last>3e4)) syncNow(); }
 let DRAW=false;                        // Rosette nur beim Öffnen einer Gruppe einmal zeichnen
-function openGroup(id){ syncIfStale(); CURG=id; GVIEW='list'; DRAW=true; $('q').value=''; $('clear').style.display='none'; show('group'); renderGroup(); }
-$('gBack').onclick=()=>{ show('home'); renderHome(); };
+const OPENM=new Set();                 // abgerechnete Monate, die gerade aufgeklappt sind
+function openGroup(id){ syncIfStale(); if(CURG&&CURG!==id&&!$('group').hidden) markSeen(CURG); CURG=id; GVIEW='list'; DRAW=true; OPENM.clear(); $('q').value=''; $('clear').style.display='none'; show('group'); renderGroup(); }
+$('gBack').onclick=()=>{ markSeen(CURG); show('home'); renderHome(); };
 $('gEdit').onclick=()=>openGroupForm(CURG);
 document.querySelectorAll('#gSeg button').forEach(b=>b.onclick=()=>{ GVIEW=b.dataset.v; renderGroup(); });
 $('q').oninput=()=>{ $('clear').style.display=$('q').value?'block':'none'; renderList(); };
@@ -284,8 +355,9 @@ function renderGroup(){
   $('gMembersTop').textContent='';
   const spent=expensesOf(g.id).reduce((a,e)=>a+e.base,0), myShare=me?expensesOf(g.id).reduce((a,e)=>a+((e.owe||{})[me]||0),0):null;
   const mine=me?bal[me]||0:null;
+  const B=budgetInfo(g);
   $('gHero').innerHTML='<div class="note">'+rosette(g.id)+noteBody(g,bal,me,mine,spent)+'</div>'+
-    (mine!==null&&spent?'<dl class="facts"><div><dt>Ausgaben gesamt</dt><dd>'+esc(money(spent,g.cur))+'</dd></div><div><dt>Dein Anteil</dt><dd>'+esc(money(myShare,g.cur))+'</dd></div></dl>':'');
+    (B?budgetHtml(g,B):mine!==null&&spent?'<dl class="facts"><div><dt>Ausgaben gesamt</dt><dd>'+esc(money(spent,g.cur))+'</dd></div><div><dt>Dein Anteil</dt><dd>'+esc(money(myShare,g.cur))+'</dd></div></dl>':'');
   if(DRAW){ DRAW=false; const r=$('gHero').querySelector('.rosette'); if(r) r.classList.add('draw'); }
   $('gHero').querySelectorAll('[data-settle]').forEach(b=>b.onclick=()=>{ const [f,t,a]=b.dataset.settle.split('|'); openPayment(g.id,null,{from:f,to:t,amt:+a}); });
   // Wer bin ich?
@@ -303,6 +375,23 @@ function renderGroup(){
   if(GVIEW==='bal') renderBal();
   if(GVIEW==='stat') renderStat();
 }
+function budgetHtml(g,B){
+  const over=B.left<0, pct=Math.min(100,B.spent/g.budget*100);
+  const mark=B.phase==='during'?'<em style="left:'+(B.plan/g.budget*100).toFixed(1)+'%" title="Plan bis heute"></em>':'';
+  let line, sub='';
+  line=over?'<b class="neg">'+esc(moneyAbs(B.left,g.cur))+' über Budget</b>, '+esc(money(B.spent,g.cur))+' ausgegeben'
+           :'<b>'+esc(money(B.left,g.cur))+' übrig</b>, '+esc(money(B.spent,g.cur))+' ausgegeben';
+  if(B.phase==='before') sub='Beginnt '+(B.startsIn===1?'morgen':'in '+B.startsIn+' Tagen')+'. Geplant sind '+money(B.perDay,g.cur)+' pro Tag.';
+  else if(B.phase==='during'){
+    const d=B.spent-B.plan, tol=Math.max(100,g.budget*.02);
+    sub='Tag '+B.day+' von '+B.days+(over?'.':': noch '+money(B.perDay,g.cur)+' pro Tag.')+
+      (Math.abs(d)<=tol?' Genau im Plan.':d>0?' '+money(d,g.cur)+' über Plan.':' '+money(-d,g.cur)+' unter Plan.');
+  }
+  else if(B.phase==='after') sub='Die Reise ist vorbei.';
+  return '<div class="budget"><div class="bhead"><span>Reisebudget</span><b>'+esc(money(g.budget,g.cur))+'</b></div>'+
+    '<div class="btrack'+(over?' over':'')+'"><i style="width:'+pct.toFixed(1)+'%"></i>'+mark+'</div>'+
+    '<p class="bline">'+line+'</p>'+(sub?'<p class="bsub">'+esc(sub)+'</p>':'')+'</div>';
+}
 /* Der Schein spricht einen Satz: „Jonas schuldet dir 13,34 €" — bei mehreren Gegenübern als Zeilen darunter */
 function noteBody(g,bal,me,mine,spent){
   const btn=s=>'<button class="pill" data-settle="'+s.from+'|'+s.to+'|'+s.amt+'">Ausgleichen</button>';
@@ -316,44 +405,72 @@ function noteBody(g,bal,me,mine,spent){
 }
 const MON=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
 const MONL=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+function monthLabel(ym,full){ const [y,m]=ym.split('-'); return MONL[+m-1]+(full||+y!==new Date().getFullYear()?' '+y:''); }
 function renderList(){
   const g=DB.recs[CURG]; if(!g) return;
-  const me=meIn(g.id), q=$('q').value.trim().toLowerCase();
+  const me=meIn(g.id), q=$('q').value.trim().toLowerCase(), since=seenOf(g.id);
   let items=[...expensesOf(g.id).map(e=>({k:'e',r:e})),...paymentsOf(g.id).map(p=>({k:'p',r:p}))];
   if(q) items=items.filter(({k,r})=>{
     const hay=(k==='e'?[r.title,r.note,nameOf(r.payer),CAT[r.cat]?.lbl,centsStr(r.amt),r.cur]:['ausgleich',nameOf(r.from),nameOf(r.to),r.note,centsStr(r.amt)]).join(' ').toLowerCase();
     return q.split(/\s+/).every(w=>hay.includes(w)); });
   items.sort((a,b)=>b.r.date.localeCompare(a.r.date)||b.r.c-a.r.c);
   const L=$('expList'); L.innerHTML='';
-  if(!items.length){ L.innerHTML='<p class="empty">'+(q?'Keine Ausgabe passt zu „'+esc($('q').value.trim())+'“.':membersOf(g.id).length?'Noch keine Ausgaben. Tipp unten auf „Ausgabe erfassen“, sobald jemand etwas bezahlt hat.':'Diese Gruppe hat noch keine Mitglieder. Oben rechts auf den Stift tippen und Namen hinzufügen.')+'</p>'; return; }
-  let curM=null, box=null;
-  for(const {k,r} of items){
-    const ym=r.date.slice(0,7);
-    if(ym!==curM){
-      curM=ym; const [y,m]=ym.split('-');
-      const sum=items.filter(x=>x.k==='e'&&x.r.date.startsWith(ym)).reduce((a,x)=>a+x.r.base,0);
-      const h=document.createElement('h3'); h.className='h2 month';
-      h.innerHTML='<span>'+MONL[+m-1]+(y==new Date().getFullYear()?'':' '+y)+'</span><span class="sum">'+esc(money(sum,g.cur))+'</span>'; L.appendChild(h);
-      box=document.createElement('div'); box.className='sheet'; L.appendChild(box);
+  // Was andere seit deinem letzten Blick gelöscht haben, steht nicht mehr in der Liste — darum ein Hinweis
+  const gone=q?[]:Object.values(DB.recs).filter(r=>r.g===g.id&&(r.t==='e'||r.t==='p')&&r.del&&isNew(r,since));
+  if(gone.length){ const who=[...new Set(gone.map(r=>r.by))].join(' und ');
+    L.insertAdjacentHTML('beforeend','<p class="gonenote">'+esc(who)+' hat '+(gone.length===1?(gone[0].t==='e'?'„'+esc(gone[0].title)+'“':'einen Ausgleich'):gone.length+' Einträge')+' gelöscht.</p>'); }
+  if(!items.length){ L.insertAdjacentHTML('beforeend','<p class="empty">'+(q?'Keine Ausgabe passt zu „'+esc($('q').value.trim())+'“.':membersOf(g.id).length?'Noch keine Ausgaben. Tipp unten auf „Ausgabe erfassen“, sobald jemand etwas bezahlt hat.':'Diese Gruppe hat noch keine Mitglieder. Oben rechts auf den Stift tippen und Namen hinzufügen.')+'</p>'); return; }
+  const byM=new Map(); items.forEach(x=>{ const k=x.r.date.slice(0,7); if(!byM.has(k)) byM.set(k,[]); byM.get(k).push(x); });
+  const nowM=isoDay().slice(0,7), memo={};
+  for(const [ym,list] of byM){
+    const sum=list.filter(x=>x.k==='e').reduce((a,x)=>a+x.r.base,0);
+    const st=q?{settled:false}:monthState(g.id,ym,memo), folded=st.settled&&!OPENM.has(ym);
+    const h=document.createElement('h3'); h.className='h2 month';
+    h.innerHTML='<span>'+monthLabel(ym)+'</span><span class="sum"></span>';
+    const right=h.querySelector('.sum');
+    if(!q&&!st.settled&&ym<nowM&&list.some(x=>x.k==='e')){
+      right.innerHTML='<button class="pill sm">'+(st.own?'Neu abrechnen':'Abrechnen')+'</button>';
+      right.firstChild.onclick=()=>openMonth(g.id,ym);
+    }else if(st.settled&&!folded){
+      right.innerHTML='<button class="pill sm quietpill">Bilanz</button>';
+      right.firstChild.onclick=()=>openMonth(g.id,ym);
+    }else right.textContent=money(sum,g.cur);
+    L.appendChild(h);
+    const box=document.createElement('div'); box.className='sheet'; L.appendChild(box);
+    if(folded){
+      const ne=list.filter(x=>x.k==='e').length, np=list.length-ne, fresh=list.filter(x=>isNew(x.r,since)).length;
+      const b=document.createElement('button'); b.className='row closedrow';
+      b.innerHTML=icon('month')+'<span class="t"><b></b><small></small></span><span class="amt"><small>ausgegeben</small><b></b></span>';
+      b.querySelector('.t b').textContent=st.by.m===ym?'Abgerechnet':'Abgerechnet mit '+monthLabel(st.by.m);
+      if(fresh) b.querySelector('.t b').insertAdjacentHTML('beforeend',' <span class="newtag">'+fresh+' neu</span>');
+      b.querySelector('.t small').textContent=ne+(ne===1?' Ausgabe':' Ausgaben')+(np?', '+np+(np===1?' Ausgleich':' Ausgleiche'):'');
+      b.querySelector('.amt b').textContent=money(sum,g.cur);
+      b.onclick=()=>{ OPENM.add(ym); renderList(); };
+      box.appendChild(b); continue;
     }
-    const b=document.createElement('button'); b.className='row erow'+(k==='p'?' payrow':'');
-    const d=r.date.split('-');
-    b.innerHTML='<span class="edate"><b>'+(+d[2])+'</b><small>'+MON[+d[1]-1]+'</small></span>'+icon(k==='e'?r.cat:'pay')+'<span class="t"><b></b><small></small></span><span class="amt"><small></small><b></b></span>';
-    if(k==='e'){
-      b.querySelector('.t b').textContent=r.title;
-      b.querySelector('.t small').textContent=(r.payer===me?'Du hast ':nameOf(r.payer)+' hat ')+(r.cur!==g.cur?money(r.amt,r.cur):money(r.base,g.cur))+' bezahlt';
-      const x=myEffect(r,me), [lbl,cls,val]=x===null?['gesamt','',money(r.base,g.cur)]:x>0?['du bekommst','pos',moneyAbs(x,g.cur)]:x<0?['du schuldest','neg',moneyAbs(x,g.cur)]:['','zero','nicht dabei'];
-      b.querySelector('.amt small').textContent=lbl; const ab=b.querySelector('.amt b'); ab.textContent=val; ab.className=cls;
-      if(!x&&x!==null) ab.style.fontWeight='450';
-      b.onclick=()=>openExpense(g.id,r.id);
-    }else{
-      b.querySelector('.t b').textContent=(r.from===me?'Du':nameOf(r.from))+' an '+(r.to===me?'dich':nameOf(r.to));
-      b.querySelector('.t small').textContent='Ausgleich'+(r.note?', '+r.note:'');
-      b.querySelector('.amt b').textContent=money(r.amt,g.cur);
-      b.onclick=()=>openPayment(g.id,r.id);
-    }
-    box.appendChild(b);
+    for(const {k,r} of list) box.appendChild(listRow(g,me,k,r,since));
   }
+}
+function listRow(g,me,k,r,since){
+  const b=document.createElement('button'); b.className='row erow'+(k==='p'?' payrow':'');
+  const d=r.date.split('-');
+  b.innerHTML='<span class="edate"><b>'+(+d[2])+'</b><small>'+MON[+d[1]-1]+'</small></span>'+icon(k==='e'?r.cat:'pay')+'<span class="t"><b></b><small></small></span><span class="amt"><small></small><b></b></span>';
+  if(k==='e'){
+    b.querySelector('.t b').textContent=r.title;
+    b.querySelector('.t small').textContent=(r.payer===me?'Du hast ':nameOf(r.payer)+' hat ')+(r.cur!==g.cur?money(r.amt,r.cur):money(r.base,g.cur))+' bezahlt';
+    const x=myEffect(r,me), [lbl,cls,val]=x===null?['gesamt','',money(r.base,g.cur)]:x>0?['du bekommst','pos',moneyAbs(x,g.cur)]:x<0?['du schuldest','neg',moneyAbs(x,g.cur)]:['','zero','nicht dabei'];
+    b.querySelector('.amt small').textContent=lbl; const ab=b.querySelector('.amt b'); ab.textContent=val; ab.className=cls;
+    if(!x&&x!==null) ab.style.fontWeight='450';
+    b.onclick=()=>openExpense(g.id,r.id);
+  }else{
+    b.querySelector('.t b').textContent=(r.from===me?'Du':nameOf(r.from))+' an '+(r.to===me?'dich':nameOf(r.to));
+    b.querySelector('.t small').textContent=(r.close?'Monatsabschluss':'Ausgleich')+(r.note&&!r.close?', '+r.note:'');
+    b.querySelector('.amt b').textContent=money(r.amt,g.cur);
+    b.onclick=()=>openPayment(g.id,r.id);
+  }
+  if(isNew(r,since)){ b.classList.add('isnew');
+    b.querySelector('.t b').insertAdjacentHTML('beforeend',' <span class="newtag">'+(r.u-r.c>2000?'geändert':'neu')+'</span>'); }
+  return b;
 }
 function renderBal(){
   const g=DB.recs[CURG], me=meIn(g.id), bal=balances(g.id), V=$('gView-bal');
@@ -402,6 +519,67 @@ function renderStat(){
   V.innerHTML=h;
 }
 
+/* ---------- Monatsbilanz und Abschluss ---------- */
+let MV=null;
+function openMonth(gid,ym){ MV={gid,ym}; CURG=gid; renderMonth(); show('month'); }
+$('mBack').onclick=()=>{ show('group'); renderGroup(); };
+function monthData(){
+  const g=DB.recs[MV.gid], ym=MV.ym, end=monthEnd(ym), today=isoDay();
+  const E=expensesOf(g.id).filter(e=>e.date.startsWith(ym));
+  const ids=[...new Set([...membersOf(g.id).map(m=>m.id),...E.map(e=>e.payer),...E.flatMap(e=>Object.keys(e.owe||{}))])];
+  const paid={},share={}; ids.forEach(k=>{paid[k]=0;share[k]=0;});
+  E.forEach(e=>{ paid[e.payer]+=e.base; for(const [k,v] of Object.entries(e.owe||{})) share[k]+=v; });
+  const S=settle(balancesUntil(g.id,end));
+  return {g,ym,end,E,ids,paid,share,S,spent:E.reduce((a,e)=>a+e.base,0),payDate:end<=today?end:today,
+    st:monthState(g.id,ym),own:closeOf(g.id,ym)};
+}
+const dateDE=d=>new Date(d+'T12:00').toLocaleDateString('de-DE',{day:'numeric',month:'long'});
+function renderMonth(){
+  const D=monthData(), {g,ym,S,st,own}=D, me=meIn(g.id), mon=MONL[+ym.slice(5)-1];
+  $('mBackL').textContent=g.name; $('mTitle').textContent=monthLabel(ym,true);
+  $('mSub').textContent=st.settled?'Abgerechnet am '+new Date(st.by.c).toLocaleDateString('de-DE',{day:'numeric',month:'long'})+' von '+st.by.by+(st.by.m!==ym?', zusammen mit '+monthLabel(st.by.m)+'.':'.')
+    :own?'Abgerechnet, aber danach geändert. Bitte neu abrechnen.':'Noch nicht abgerechnet.';
+  let h='<div class="sheet pad"><dl class="kv"><div><dt>Ausgegeben</dt><dd>'+esc(money(D.spent,g.cur))+'</dd></div><div><dt>Ausgaben</dt><dd>'+D.E.length+'</dd></div></dl></div>';
+  h+='<h3 class="h2">Wer hat was getragen</h3><div class="sheet pad">';
+  D.ids.forEach(k=>{ const net=D.paid[k]-D.share[k];
+    h+='<div class="brow"><span class="ava'+(k===me?' me':'')+'">'+esc(initial(nameOf(k)))+'</span><span class="bn">'+esc(nameOf(k))+(k===me?' (du)':'')+
+      '<small>bezahlt '+esc(money(D.paid[k],g.cur))+', Anteil '+esc(money(D.share[k],g.cur))+'</small></span>'+
+      '<span class="amt"><small>'+(net>0?'mehr bezahlt':net<0?'weniger bezahlt':'genau')+'</small><b class="'+(net>0?'pos':net<0?'neg':'zero')+'">'+(net?esc(moneyAbs(net,g.cur)):'±0')+'</b></span></div>'; });
+  h+='</div><h3 class="h2">Offen zum '+esc(dateDE(D.end))+'</h3><div class="sheet pad">';
+  if(!S.length) h+='<p class="quitt">Alle sind quitt.</p>';
+  S.forEach(s=>{ h+='<div class="srow"><span class="ava'+(s.from===me?' me':'')+'">'+esc(initial(nameOf(s.from)))+'</span><span class="t"><b>'+esc(s.from===me?'Du':nameOf(s.from))+'</b> an <b>'+esc(s.to===me?'dich':nameOf(s.to))+'</b><small>'+esc(money(s.amt,g.cur))+'</small></span></div>'; });
+  h+='</div>';
+  const earlier=[...new Set(expensesOf(g.id).filter(e=>e.date<ym+'-01').map(e=>e.date.slice(0,7)))].some(m=>!monthState(g.id,m).settled);
+  if(!st.settled) h+='<p class="shint">'+(S.length?'Beim Abrechnen werden diese Zahlungen als Ausgleich zum '+esc(dateDE(D.payDate))+' eingetragen. Überweist das Geld danach wie gewohnt.':'Abrechnen markiert den '+mon+' als erledigt und klappt ihn in der Liste zusammen.')+
+    (earlier&&S.length?' Offenes aus früheren Monaten ist darin enthalten.':'')+'</p>';
+  $('mBody').innerHTML=h;
+  $('mGo').hidden=st.settled; $('mGo').textContent=(own?'Neu abrechnen':mon+' abrechnen');
+  $('mUndo').hidden=!own;
+}
+$('mGo').onclick=async()=>{
+  const D=monthData(), {g,ym,S}=D, mon=MONL[+ym.slice(5)-1];
+  const what=S.length?S.map(s=>nameOf(s.from)+' an '+nameOf(s.to)+' '+money(s.amt,g.cur)).join(', ')+' wird als Ausgleich eingetragen.':'Es sind keine Zahlungen nötig.';
+  if(!await ask(mon+' abrechnen?',what,'Abrechnen',true)) return;
+  S.forEach(s=>put({id:uid(),t:'p',g:g.id,from:s.from,to:s.to,amt:s.amt,date:D.payDate,note:'Monatsabschluss '+mon,close:ym}));
+  const c={...(DB.recs[closeId(g.id,ym)]||{}),id:closeId(g.id,ym),t:'c',g:g.id,m:ym}; delete c.del; put(c);
+  OPENM.delete(ym); show('group'); renderGroup();
+};
+$('mUndo').onclick=async()=>{
+  const {g,ym}=monthData(), mon=MONL[+ym.slice(5)-1];
+  const P=paymentsOf(g.id).filter(p=>p.close===ym);
+  if(!await ask('Abschluss aufheben?','Der '+mon+' gilt wieder als offen.'+(P.length?' Die '+(P.length===1?'beim Abrechnen eingetragene Zahlung wird':P.length+' beim Abrechnen eingetragenen Zahlungen werden')+' entfernt.':'')+' Die Ausgaben bleiben.','Aufheben')) return;
+  P.forEach(p=>del(p.id)); del(closeId(g.id,ym)); renderMonth();
+};
+$('mShare').onclick=async()=>{
+  const D=monthData(), {g,ym,S}=D;
+  const lines=[g.name+', '+monthLabel(ym,true),'Ausgegeben: '+money(D.spent,g.cur)+' ('+D.E.length+(D.E.length===1?' Ausgabe)':' Ausgaben)')];
+  D.ids.forEach(k=>lines.push(nameOf(k)+': bezahlt '+money(D.paid[k],g.cur)+', Anteil '+money(D.share[k],g.cur)));
+  lines.push(S.length?'Ausgleich: '+S.map(s=>nameOf(s.from)+' zahlt '+nameOf(s.to)+' '+money(s.amt,g.cur)).join('; '):'Alle sind quitt.');
+  const text=lines.join('\n');
+  try{ if(navigator.share){ await navigator.share({text}); return; } await navigator.clipboard.writeText(text); $('mShare').textContent='In die Zwischenablage kopiert'; setTimeout(()=>$('mShare').textContent='Zusammenfassung teilen',2000); }
+  catch(e){ if(e&&e.name!=='AbortError'){ $('mShare').textContent='Teilen nicht möglich'; } }
+};
+
 /* ---------- Ausgabe bearbeiten ---------- */
 let ED=null;   // Arbeitsstand des Formulars
 function openExpense(gid,eid){
@@ -420,7 +598,7 @@ function openExpense(gid,eid){
   $('ePayer').innerHTML=ED.members.map(m=>'<option value="'+m.id+'">'+esc(m.name)+(m.id===me?' (du)':'')+'</option>').join('');
   $('ePayer').value=e?e.payer:(me||(M[0]&&M[0].id));
   const rates=loadJ('rates',{});
-  ED.rate=e?e.rate:(rates[$('eCur').value+'>'+g.cur]||null);
+  ED.rate=e?e.rate:defaultRate(g,$('eCur').value);
   if(e&&e.mode!=='eq') for(const [k,v] of Object.entries(e.parts)) ED.vals[k]=e.mode==='exact'?centsStr(v):numStr(v,2);
   $('eDel').hidden=!e;
   $('eMeta').textContent=e?'Erfasst von '+e.by+' am '+new Date(e.c).toLocaleDateString('de-DE')+(e.u-e.c>2000?', zuletzt geändert am '+new Date(e.u).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' Uhr':'')+'.':'';
@@ -444,7 +622,7 @@ function renderRate(){
   const g=DB.recs[ED.gid], cur=$('eCur').value, foreign=cur!==g.cur;
   $('eRateRow').hidden=!foreign; $('eRateHint').hidden=!foreign;
   if(!foreign) return;
-  ED.inv=ED.rate?ED.rate<0.05:['CRC','JPY','HUF','THB','MXN','CZK'].includes(cur);
+  ED.inv=invOf(cur,ED.rate);
   $('eRateL').textContent=ED.inv?'1 '+g.cur+' =':'1 '+cur+' =';
   $('eRate').value=ED.rate?numStr(ED.inv?1/ED.rate:ED.rate,ED.inv?2:5):'';
   $('eRate').placeholder='Kurs';
@@ -458,9 +636,11 @@ function updateRateHint(){
   const g=DB.recs[ED.gid], cur=$('eCur').value, amt=toCents($('eAmt').value);
   const h=$('eRateHint');
   if(!ED.rate){ h.textContent='Kurs eintragen oder den Tageskurs laden (braucht Netz). Er wird mit der Ausgabe gespeichert.'; return; }
-  h.textContent=amt>0?'Gerechnet wird mit '+money(Math.round(amt*ED.rate),g.cur)+'.':'Wird in '+g.cur+' umgerechnet.';
+  h.textContent=(amt>0?'Gerechnet wird mit '+money(Math.round(amt*ED.rate),g.cur)+'.':'Wird in '+g.cur+' umgerechnet.')+
+    ((g.fx||{})[cur]===ED.rate?' Fester Kurs der Gruppe.':'');
 }
-$('eCur').onchange=()=>{ const g=DB.recs[ED.gid]; ED.rate=$('eCur').value===g.cur?1:(loadJ('rates',{})[$('eCur').value+'>'+g.cur]||null); renderRate(); renderSplit(); };
+function defaultRate(g,cur){ return cur===g.cur?1:((g.fx||{})[cur]||loadJ('rates',{})[cur+'>'+g.cur]||null); }
+$('eCur').onchange=()=>{ const g=DB.recs[ED.gid]; ED.rate=defaultRate(g,$('eCur').value); renderRate(); renderSplit(); };
 $('eRate').oninput=()=>{ const n=parseNum($('eRate').value); ED.rate=n>0?(ED.inv?1/n:n):null; updateRateHint(); renderSplit(); };
 $('eRateGet').onclick=async()=>{
   const g=DB.recs[ED.gid], cur=$('eCur').value, b=$('eRateGet'); b.textContent='…';
@@ -599,7 +779,9 @@ function openGroupForm(gid){
   $('gfDel').hidden=$('gfCsv').hidden=!g;
   $('gfSave').textContent=g?'Speichern':'Gruppe anlegen';
   $('gfNew').value='';
-  renderGfMembers(); show('gform');
+  $('gfBudget').value=g&&g.budget>0?centsStr(g.budget):''; $('gfFrom').value=g&&g.from||''; $('gfTo').value=g&&g.to||'';
+  GF.fx=Object.entries((g&&g.fx)||{}).map(([cur,rate])=>({cur,rate}));
+  renderGfMembers(); renderGfFx(); show('gform');
   if(!g) setTimeout(()=>$('gfName').focus(),50);
 }
 function involved(gid,mid){
@@ -620,6 +802,27 @@ function renderGfMembers(){
     L.appendChild(d);
   });
 }
+function renderGfFx(){
+  const L=$('gfFx'), gc=$('gfCur').value; L.innerHTML=''; L.hidden=!GF.fx.length;
+  GF.fx.forEach((x,i)=>{
+    const d=document.createElement('div'); d.className='fxrow';
+    d.innerHTML='<select aria-label="Währung"></select><input type="text" inputmode="decimal" autocomplete="off" aria-label="Kurs"><button aria-label="Kurs entfernen">✕</button><small></small>';
+    const sel=d.querySelector('select'), inp=d.querySelector('input'), cap=d.querySelector('small');
+    sel.innerHTML=CURS.filter(c=>c!==gc).map(c=>'<option>'+c+'</option>').join(''); sel.value=x.cur;
+    const label=()=>{ const inv=invOf(x.cur,x.rate); const v=x.rate?numStr(inv?1/x.rate:x.rate,inv?2:4):'…';
+      cap.textContent=inv?'1 '+gc+' = '+v+' '+x.cur:'1 '+x.cur+' = '+v+' '+gc; return inv; };
+    if(x.rate){ const inv=invOf(x.cur,x.rate); inp.value=numStr(inv?1/x.rate:x.rate,inv?2:4); }
+    inp.placeholder=invOf(x.cur,null)?x.cur+' je '+gc:gc+' je '+x.cur; label();
+    inp.oninput=()=>{ const n=parseNum(inp.value), inv=x.rate?invOf(x.cur,x.rate):invOf(x.cur,null); x.rate=n>0?(inv?1/n:n):null; label(); };
+    sel.onchange=()=>{ x.cur=sel.value; x.rate=null; renderGfFx(); };
+    d.querySelector('button').onclick=()=>{ GF.fx.splice(i,1); renderGfFx(); };
+    L.appendChild(d);
+  });
+}
+$('gfFxAdd').onclick=()=>{ const gc=$('gfCur').value, used=GF.fx.map(x=>x.cur);
+  const cur=['USD','CRC','EUR','CHF','GBP',...CURS].find(c=>c!==gc&&!used.includes(c));
+  GF.fx.push({cur,rate:loadJ('rates',{})[cur+'>'+gc]||null}); renderGfFx(); };
+$('gfCur').onchange=()=>{ GF.fx=GF.fx.filter(x=>x.cur!==$('gfCur').value); renderGfFx(); };
 $('gfAdd').onclick=()=>{ const n=$('gfNew').value.trim(); if(!n) return $('gfNew').focus();
   GF.rows.push({id:null,name:n,me:false}); $('gfNew').value=''; renderGfMembers(); $('gfNew').focus(); };
 $('gfNew').onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); $('gfAdd').click(); } };
@@ -628,7 +831,12 @@ $('gfSave').onclick=()=>{
   const name=$('gfName').value.trim(); if(!name){ $('gfName').classList.add('bad'); $('gfName').focus(); return setTimeout(()=>$('gfName').classList.remove('bad'),1600); }
   const live=GF.rows.filter(r=>!r.del&&r.name.trim());
   if(!live.length){ $('gfNew').focus(); return; }
-  const g=put({...(GF.gid?DB.recs[GF.gid]:{}),id:GF.gid||uid(),t:'g',name,cur:$('gfCur').value});
+  const budget=toCents($('gfBudget').value), from=$('gfFrom').value, to=$('gfTo').value;
+  if($('gfBudget').value.trim()&&!(budget>0)){ $('gfBudget').classList.add('bad'); $('gfBudget').focus(); return setTimeout(()=>$('gfBudget').classList.remove('bad'),1600); }
+  if(from&&to&&to<from){ $('gfTo').classList.add('bad'); return setTimeout(()=>$('gfTo').classList.remove('bad'),1600); }
+  const fx={}; GF.fx.forEach(x=>{ if(x.rate>0&&x.cur!==$('gfCur').value) fx[x.cur]=+x.rate.toPrecision(8); });
+  const g=put({...(GF.gid?DB.recs[GF.gid]:{}),id:GF.gid||uid(),t:'g',name,cur:$('gfCur').value,
+    budget:budget>0?budget:0,from:from||'',to:to||'',fx});
   let ord=0;
   GF.rows.forEach(r=>{
     if(r.del&&r.id){ del(r.id); return; }
@@ -660,21 +868,22 @@ $('gfCsv').onclick=()=>{
 /* ---------- Aktivität ---------- */
 function renderAct(){
   const L=$('actList'); L.innerHTML='';
-  const list=Object.values(DB.recs).filter(r=>(r.t==='e'||r.t==='p'||r.t==='g')&&DB.recs[r.g||r.id]&&(r.t==='g'||!DB.recs[r.g].del)).sort((a,b)=>b.u-a.u).slice(0,150);
+  const list=Object.values(DB.recs).filter(actVisible).sort((a,b)=>b.u-a.u).slice(0,150);
   if(!list.length){ L.innerHTML='<p class="empty">Hier erscheint, was du und die anderen erfassen, ändern oder löschen.</p>'; return; }
   const box=document.createElement('div'); box.className='sheet'; L.appendChild(box);
   list.forEach(r=>{
     const g=DB.recs[r.g||r.id], me=meIn(g.id), verb=r.del?'gelöscht':(r.u-r.c<2000?'erfasst':'geändert');
     const mine=r.dev===DEV.id, who=mine?'Du hast ':esc(r.by)+' hat ';
-    const d=document.createElement('div'); d.className='row arow'+(r.del?' del':'');
+    const d=document.createElement('div'); d.className='row arow'+(r.del?' del':'')+(isNew(r,SEENACT)?' isnew':'');
     let ico,txt,sub='';
     if(r.t==='e'){ ico=r.cat; txt=who+'<b>'+esc(r.title)+'</b> in '+esc(g.name)+' '+verb+'.';
       const x=myEffect(r,me); sub=money(r.base,g.cur)+(x>0?', du bekommst '+moneyAbs(x,g.cur):x<0?', du schuldest '+moneyAbs(x,g.cur):''); }
     else if(r.t==='p'){ ico='pay'; txt=who+'den Ausgleich <b>'+esc(nameOf(r.from))+' an '+esc(nameOf(r.to))+'</b> in '+esc(g.name)+' '+verb+'.'; sub=money(r.amt,g.cur); }
+    else if(r.t==='c'){ ico='month'; txt=who+(r.del?'den Abschluss für <b>'+esc(monthLabel(r.m,true))+'</b> in '+esc(g.name)+' aufgehoben.':'den <b>'+esc(monthLabel(r.m,true))+'</b> in '+esc(g.name)+' abgerechnet.'); }
     else { ico='group'; txt=who+'die Gruppe <b>'+esc(r.name)+'</b> '+(r.del?'gelöscht':r.u-r.c<2000?'angelegt':'geändert')+'.'; }
     d.innerHTML=icon(ico)+'<span class="at">'+txt+'<small>'+esc(cap(rel(r.u)))+(sub?', '+esc(sub):'')+'</small></span>';
     if(!r.del&&!g.del) d.dataset.go='1';
-    if(!r.del&&!g.del) d.onclick=()=>{ tab('groups'); if(r.t==='g') openGroup(g.id); else { CURG=g.id; if(r.t==='e') openExpense(g.id,r.id); else openPayment(g.id,r.id); } };
+    if(!r.del&&!g.del) d.onclick=()=>{ tab('groups'); if(r.t==='g') openGroup(g.id); else if(r.t==='c'){ openGroup(g.id); openMonth(g.id,r.m); } else { CURG=g.id; if(r.t==='e') openExpense(g.id,r.id); else openPayment(g.id,r.id); } };
     box.appendChild(d);
   });
 }
@@ -682,12 +891,12 @@ function rel(t){ const m=Math.round((Date.now()-t)/6e4);
   return m<1?'gerade eben':m<60?'vor '+m+' Min.':m<1440?'vor '+Math.round(m/60)+' Std.':m<2880?'gestern':new Date(t).toLocaleDateString('de-DE',{day:'numeric',month:'short',year:m>5e5?'numeric':undefined}); }
 
 /* ---------- Bestätigen ---------- */
-function ask(title,text,ok){
+function ask(title,text,ok,neutral){
   return new Promise(res=>{
     const S=$('sheet'), B=$('sbox');
     B.innerHTML='<h3></h3><p></p><div class="stack"><button class="act warn"></button><button class="act">Abbrechen</button></div>';
     B.querySelector('h3').textContent=title; B.querySelector('p').textContent=text;
-    const [y,n]=B.querySelectorAll('button'); y.textContent=ok;
+    const [y,n]=B.querySelectorAll('button'); y.textContent=ok; if(neutral) y.className='act pri';
     const done=v=>{ S.hidden=true; res(v); };
     y.onclick=()=>done(true); n.onclick=()=>done(false); S.onclick=e=>{ if(e.target===S) done(false); };
     S.hidden=false;
@@ -837,7 +1046,7 @@ $('syOff').onclick=async()=>{
   if(!await ask('Cloud-Sync trennen?','Das Gist bleibt auf GitHub erhalten, dieses Gerät gleicht nur nicht mehr ab. Die Daten auf dem Gerät bleiben.','Trennen')) return;
   SYNC=null; saveJ('sync',null); syncStatus(); renderDiag();
 };
-const APP_VERSION='2026-12-03 (2)';
+const APP_VERSION='2026-12-03 (3)';
 function renderDiag(){
   $('verInfo').textContent='App '+APP_VERSION;
   if(window.caches&&caches.keys) caches.keys().then(k=>{ k=k.filter(x=>x.startsWith('kasse-')); if(k.length) $('verInfo').textContent='App '+APP_VERSION+', Offline-Speicher '+k.join(', '); }).catch(()=>{});
@@ -854,6 +1063,9 @@ function renderDiag(){
   if(CLOUD.length<2){ const p=document.createElement('p'); p.className='shint'; p.textContent='Noch kein zweites Gerät. Auf dem anderen iPhone die App öffnen und denselben Token eingeben.'; L.appendChild(p); }
 }
 // Abgleich beim Öffnen, beim Zurückkehren in die App und wenn das Netz wiederkommt
+document.addEventListener('visibilitychange',()=>{     // beim Verlassen der App gilt Gesehenes als gesehen
+  if(document.visibilityState==='hidden'){ if(TAB==='groups'&&!$('group').hidden) markSeen(CURG); if(TAB==='act') markActSeen(); }
+});
 document.addEventListener('visibilitychange',()=>{
   if(!SYNC||!SYNC.gist) return;
   if(document.visibilityState==='visible'&&(!SYNC.last||Date.now()-SYNC.last>3e4||SYNC.pending)) syncNow();
@@ -908,6 +1120,7 @@ $('bkFile').onchange=async e=>{
 
 /* ===================== Start ===================== */
 $('newGroup').onclick=()=>openGroupForm(null);
+updateBadge();
 renderHome();
 dailySnap();
 if(SYNC&&SYNC.gist){ setDot(SYNC.pending?'':'ok'); setTimeout(syncNow,600); }

@@ -139,6 +139,21 @@
       </div>
     </section>
 
+    <!-- Monatsbilanz -->
+    <section class="screen" id="month" hidden>
+      <div class="topbar">
+        <button class="back" id="mBack"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span id="mBackL">Zurück</span></button>
+      </div>
+      <h1 class="gtitle" id="mTitle"></h1>
+      <p class="gmem" id="mSub"></p>
+      <div id="mBody"></div>
+      <div class="stack formend">
+        <button class="act pri" id="mGo">Abrechnen</button>
+        <button class="act" id="mShare">Zusammenfassung teilen</button>
+        <button class="act warn" id="mUndo" hidden>Abschluss aufheben</button>
+      </div>
+    </section>
+
     <!-- Gruppe anlegen / bearbeiten -->
     <section class="screen" id="gform" hidden>
       <div class="topbar">
@@ -153,6 +168,18 @@
       <label class="fl">Mitglieder</label>
       <div id="gfMembers"></div>
       <div class="addrow"><input type="text" id="gfNew" placeholder="Name hinzufügen" autocomplete="off"><button class="act" id="gfAdd" aria-label="Mitglied hinzufügen">+</button></div>
+
+      <h2 class="h2 formsec">Für Reisen</h2>
+      <div class="list tight">
+        <div class="lrow"><label for="gfBudget">Budget</label><input type="text" inputmode="decimal" id="gfBudget" placeholder="keins" autocomplete="off"></div>
+        <div class="lrow"><label for="gfFrom">Von</label><input type="date" id="gfFrom"></div>
+        <div class="lrow"><label for="gfTo">Bis</label><input type="date" id="gfTo"></div>
+      </div>
+      <p class="shint">Mit Budget und Zeitraum zeigt die Gruppe, wie viel pro Tag noch übrig ist. Gezählt werden die Ausgaben im Zeitraum.</p>
+      <label class="fl">Feste Kurse</label>
+      <div id="gfFx"></div>
+      <button class="pill addfx" id="gfFxAdd">Kurs hinzufügen</button>
+      <p class="shint">Wird beim Erfassen in dieser Währung vorgeschlagen, auf allen Geräten gleich. Für einzelne Ausgaben lässt er sich trotzdem ändern.</p>
       <div class="stack formend">
         <button class="act pri" id="gfSave">Speichern</button>
         <button class="act" id="gfCsv" hidden>Als Tabelle exportieren (CSV)</button>
@@ -217,7 +244,7 @@
 
 <nav>
   <button data-tab="groups" aria-selected="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M15.5 14.2c3 .2 5.5 2.6 5.5 5.8"/></svg>Gruppen</button>
-  <button data-tab="act" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Aktivität</button>
+  <button data-tab="act" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Aktivität<span class="badge" id="actBadge" hidden></span></button>
   <button data-tab="set" aria-selected="false"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Einstellungen</button>
 </nav>
 
