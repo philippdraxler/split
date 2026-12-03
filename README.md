@@ -1,14 +1,15 @@
 # Geteilte Kasse — auf dem iPhone installieren
 
 Ausgaben in Gruppen teilen wie bei Splitwise: wer hat was bezahlt, wer schuldet wem wie viel.
-Aufgebaut wie *Español de bolsillo*: statische Web-App, offline nutzbar, Abgleich zwischen den iPhones über ein geheimes GitHub-Gist.
+Technisch aufgebaut wie *Español de bolsillo*: statische Web-App, offline nutzbar, Abgleich zwischen den iPhones über ein geheimes GitHub-Gist.
 
 ## Was hier drin ist
 
 | Datei | Zweck |
 |---|---|
 | `index.html` | Die App: Gruppen, Ausgaben, Salden, Aktivität, Einstellungen |
-| `style.css` | Aussehen (gleiche Farben wie die Spanisch-App, hell/dunkel) |
+| `style.css` | Aussehen (hell/dunkel) |
+| `archivo.woff2` | Schrift (Archivo, frei unter OFL, siehe `archivo-OFL.txt`) |
 | `app.js` | Programmlogik: Aufteilen, Salden, Schulden vereinfachen, Cloud-Sync, Sicherung |
 | `sw.js` | Service Worker — macht die App offline nutzbar |
 | `manifest.webmanifest` | Name, Farben, Vollbildmodus |
@@ -18,12 +19,12 @@ Alle Dateien gehören in **dasselbe Verzeichnis**, ohne Unterordner.
 
 ## Hochladen zu GitHub Pages
 
-1. github.com → **New repository** → Name `kasse` → **Public** → Create
+1. github.com → **New repository** → Name `split` → **Public** → Create
 2. **Add file → Upload files** → alle Dateien hineinziehen → **Commit changes**
 3. **Settings → Pages** → Branch `main`, Ordner `/ (root)` → **Save**
 4. Ein bis zwei Minuten warten
 
-Adresse: `https://philippwirtz.github.io/kasse/`
+Adresse: `https://philippwirtz.github.io/split/`
 
 ## Auf den Homescreen legen
 
@@ -42,5 +43,5 @@ Ausgaben gehen deshalb nicht verloren.
 
 ## Aktualisieren
 
-Geänderte Datei hochladen und in `sw.js` die erste Zeile hochzählen (`const CACHE = 'kasse-v2';`),
+Geänderte Datei hochladen und in `sw.js` die erste Zeile hochzählen (aktuell `const CACHE = 'kasse-v2';`, beim nächsten Mal `kasse-v3`),
 sonst bleibt auf dem iPhone die alte Fassung im Zwischenspeicher.

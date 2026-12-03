@@ -1,11 +1,12 @@
 # Geteilte Kasse — Hinweise für die Arbeit am Code
 
-Statische PWA für GitHub Pages, kein Build-Schritt, keine Abhängigkeiten. Schwester-App von `espanol` (gleiche Optik, gleiches Sync-Prinzip).
+Statische PWA für GitHub Pages, kein Build-Schritt, keine Abhängigkeiten. Schwester-App von `espanol` (gleiches Sync-Prinzip, eigene Optik).
 
 | Datei | Inhalt |
 |---|---|
 | `app.js` | gesamte Logik, Abschnitte `/* ===== Name =====` (Speicher, Geld, Kategorien, Daten, Rechnen, Tabs, Einstellungen, Sync, Sicherung, Offline) |
-| `style.css` | alle Stile; Farb-Tokens identisch zu espanol |
+| `style.css` | alle Stile; Farb-Tokens oben in `:root` (hell) und zweimal dunkel |
+| `archivo.woff2` | Schrift Archivo (variabel, wght+wdth), OFL-Lizenz in `archivo-OFL.txt` |
 | `index.html` | nur Markup |
 | `sw.js` | Service Worker |
 
@@ -25,3 +26,11 @@ Statische PWA für GitHub Pages, kein Build-Schritt, keine Abhängigkeiten. Schw
 ## Prüfen ohne iPhone
 `python -m http.server`, im Browser öffnen; `api.github.com` per Playwright-Route mocken
 (Gist im Speicher, GET/POST/PATCH/DELETE) und zwei Browser-Kontexte als zwei Geräte abgleichen.
+
+## Gestaltung („Schein")
+- Ein lautes Element: der Saldo als kleiner Geldschein (`.note`) mit Guilloche-Rosette. `rosette(seed)` erzeugt das Muster
+  deterministisch aus der Gruppen-ID — dieselbe Rosette ist das Gruppensymbol in der Liste. Alles andere bleibt ruhig.
+- Eine Schrift, Breite als Rolle: `font-stretch:125%` für Beträge und Titel, 100 % für Text. Zahlen immer `tabular-nums`.
+- Farben: Papier #EEF0F4, Tinte #1E2452, Rosette #6F79C6 / Gold #B9913A, bekommen #0F7558, schulden #B23A30.
+- Keine Versal-Labels, keine Mittelpunkt-Reihungen („A · B"), keine Monospace-Zahlen, keine Emoji — Kategorien sind Strichsymbole (`ICONS`).
+- Neue Ausgabe beginnt mit dem Betrag (Fokus auf `#eAmt`).
