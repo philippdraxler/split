@@ -279,6 +279,8 @@ function crossDebts(){
 }
 /* Wer zahlt wie viel in welcher Gruppe, wenn insgesamt P (Cent, ≤ |net|) fließt: Gegenläufiges wird voll verrechnet,
    in der Zahlrichtung wird bis P + Gegenläufiges aufgefüllt, größte Posten zuerst. */
+const andJoin=a=>a.length<2?(a[0]||''):a.slice(0,-1).join(', ')+' und '+a[a.length-1];
+function xGroups(xid){ return [...new Set(Object.values(DB.recs).filter(r=>r.t==='p'&&r.x&&r.x.id===xid).map(r=>r.g))].filter(g=>DB.recs[g]).map(g=>DB.recs[g].name); }
 function crossPlan(X,P){
   const sign=X.net?Math.sign(X.net):1, same=X.parts.filter(p=>Math.sign(p.v)===sign), opp=X.parts.filter(p=>Math.sign(p.v)!==sign);
   let budget=P+opp.reduce((a,p)=>a+Math.abs(p.v),0);
@@ -358,7 +360,7 @@ function renderHome(){
       ((get[main]&&owe[main])?'<p class="n-more">Darin: '+esc(money(get[main],main))+' zu bekommen, '+esc(money(owe[main],main))+' zu zahlen.</p>':'')+
       (others.length?'<p class="n-more">Außerdem '+others.map(c=>esc((tot[c]>0?'+':'−')+moneyAbs(tot[c],c))).join(', ')+'.</p>':'')+'</div>';
   }
-  // Über alle Gruppen: nur zeigen, wenn jemand in mehreren Gruppen mit dir offen ist
+  // Pro Person: nur zeigen, wenn jemand in mehreren Gruppen mit dir offen ist
   const X=crossDebts(), PL=$('peopleList'), multi=X.some(x=>x.parts.length>1);
   PL.hidden=$('peopleHead').hidden=!multi; PL.innerHTML='';
   if(multi) X.forEach(x=>{
@@ -366,7 +368,7 @@ function renderHome(){
     b.innerHTML='<span class="ava"></span><span class="t"><b></b><small></small></span><span class="amt"><small></small><b></b></span>';
     b.querySelector('.ava').textContent=initial(x.name); b.querySelector('.t b').textContent=x.name;
     b.querySelector('.t small').textContent=x.parts.map(p=>DB.recs[p.g].name).join(', ');
-    const [lbl,cls,val]=x.net>0?['schuldet dir','pos',moneyAbs(x.net,x.cur)]:x.net<0?['du schuldest','neg',moneyAbs(x.net,x.cur)]:['','zero','gleicht sich aus'];
+    const [lbl,cls,val]=x.net>0?['schuldet dir','pos',moneyAbs(x.net,x.cur)]:x.net<0?['du schuldest','neg',moneyAbs(x.net,x.cur)]:['','zero','quitt'];
     b.querySelector('.amt small').textContent=lbl; const ab=b.querySelector('.amt b'); ab.textContent=val; ab.className=cls;
     b.onclick=()=>openXPay(x.key,'home');
     PL.appendChild(b);
@@ -441,14 +443,14 @@ function noteBody(g,bal,me,mine,spent){
   const S=settle(bal).filter(s=>s.from===me||s.to===me), cls=mine>0?'pos':'neg';
   if(S.length===1){ const s=S[0], oid=s.from===me?s.to:s.from, o=esc(nameOf(oid));
     const X=crossDebts().find(x=>x.key===normName(DB.recs[oid].name)+'|'+g.cur&&x.parts.length>1);
-    const more=X?'<p class="n-more">Über alle Gruppen: '+(X.net>0?o+' schuldet dir '+esc(moneyAbs(X.net,g.cur)):X.net<0?'du schuldest '+o+' '+esc(moneyAbs(X.net,g.cur)):'es gleicht sich aus')+'.</p>':'';
+    const more=X?'<p class="n-more">Mit deinen anderen Gruppen zusammen '+(X.net>0?'schuldet '+o+' dir '+esc(moneyAbs(X.net,g.cur)):X.net<0?'schuldest du '+o+' '+esc(moneyAbs(X.net,g.cur)):'seid ihr quitt')+'.</p>':'';
     return '<p class="n-who">'+(mine>0?o+' schuldet dir':'Du schuldest '+o)+'</p><p class="n-amt '+cls+'">'+esc(moneyAbs(mine,g.cur))+'</p>'+more+
-      '<div class="n-act">'+btn(s)+(X?'<button class="pill" data-cross="'+esc(X.key)+'">Über alle Gruppen</button>':'')+'</div>'; }
+      '<div class="n-act">'+btn(s)+(X?'<button class="pill" data-cross="'+esc(X.key)+'">Alles mit '+o+' begleichen</button>':'')+'</div>'; }
   const CX=crossDebts().filter(x=>x.cur===g.cur&&x.parts.length>1&&S.some(s=>normName(nameOf(s.from===me?s.to:s.from))===x.key.split('|')[0]));
   return '<p class="n-who">'+(mine>0?'Du bekommst':'Du schuldest')+'</p><p class="n-amt '+cls+'">'+esc(moneyAbs(mine,g.cur))+'</p>'+
     '<ul class="n-lines">'+S.map(s=>'<li><span class="t">'+(s.to===me?'von <b>'+esc(nameOf(s.from))+'</b>':'an <b>'+esc(nameOf(s.to))+'</b>')+'<br>'+esc(money(s.amt,g.cur))+'</span>'+btn(s)+'</li>').join('')+'</ul>'+
-    CX.map(X=>'<p class="n-more">Über alle Gruppen: '+(X.net>0?esc(X.name)+' schuldet dir '+esc(moneyAbs(X.net,g.cur)):X.net<0?'du schuldest '+esc(X.name)+' '+esc(moneyAbs(X.net,g.cur)):'mit '+esc(X.name)+' gleicht es sich aus')+'.</p>'+
-      '<div class="n-act"><button class="pill" data-cross="'+esc(X.key)+'">Mit '+esc(X.name)+' über alle Gruppen</button></div>').join('');
+    CX.map(X=>'<p class="n-more">Mit deinen anderen Gruppen zusammen '+(X.net>0?'schuldet '+esc(X.name)+' dir '+esc(moneyAbs(X.net,g.cur)):X.net<0?'schuldest du '+esc(X.name)+' '+esc(moneyAbs(X.net,g.cur)):'seid du und '+esc(X.name)+' quitt')+'.</p>'+
+      '<div class="n-act"><button class="pill" data-cross="'+esc(X.key)+'">Alles mit '+esc(X.name)+' begleichen</button></div>').join('');
 }
 const MON=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
 const MONL=['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
@@ -511,7 +513,7 @@ function listRow(g,me,k,r,since){
     b.onclick=()=>openExpense(g.id,r.id);
   }else{
     b.querySelector('.t b').textContent=(r.from===me?'Du':nameOf(r.from))+' an '+(r.to===me?'dich':nameOf(r.to));
-    b.querySelector('.t small').textContent=(r.close?'Monatsabschluss':r.x?'Über Gruppen verrechnet':'Ausgleich')+(r.note&&!r.close?', '+r.note:'');
+    b.querySelector('.t small').textContent=(r.close?'Monatsabschluss':r.x?((o=>o.length?'Mit '+andJoin(o)+' verrechnet':'Ausgleich')(xGroups(r.x.id).filter(n=>n!==g.name))):'Ausgleich')+(r.note&&!r.close?', '+r.note:'');
     b.querySelector('.amt b').textContent=money(r.amt,g.cur);
     b.onclick=()=>openPayment(g.id,r.id);
   }
@@ -535,7 +537,7 @@ function renderBal(){
   if(!S.length) h+='<p class="quitt">Alle sind quitt.</p>';
   S.forEach(s=>{ h+='<div class="srow"><span class="ava'+(s.from===me?' me':'')+'">'+esc(initial(nameOf(s.from)))+'</span><span class="t"><b>'+esc(s.from===me?'Du':nameOf(s.from))+'</b> an <b>'+esc(s.to===me?'dich':nameOf(s.to))+'</b><small>'+esc(money(s.amt,g.cur))+'</small></span>'+
     '<button class="pill" data-settle="'+s.from+'|'+s.to+'|'+s.amt+'">Ausgleichen</button></div>'; });
-  h+='</div><p class="shint">Die Schulden sind vereinfacht: so wenige Überweisungen wie möglich, auch über Ecken. „Ausgleichen“ trägt die Zahlung ein, sobald sie erfolgt ist.</p>';
+  h+='</div><p class="shint">Vereinfacht: So kommt ihr mit möglichst wenigen Überweisungen aus. „Ausgleichen“ trägt die Zahlung ein, sobald sie erfolgt ist.</p>';
   V.innerHTML=h;
   V.querySelectorAll('[data-settle]').forEach(b=>b.onclick=()=>{ const [f,t,a]=b.dataset.settle.split('|'); openPayment(g.id,null,{from:f,to:t,amt:+a}); });
 }
@@ -799,7 +801,7 @@ function openPayment(gid,pid,pre){
   $('pDate').value=p?p.date:isoDay(); $('pNote').value=p?p.note||'':'';
   $('pDel').hidden=!p;
   $('pMeta').textContent=p?'Erfasst von '+p.by+' am '+new Date(p.c).toLocaleDateString('de-DE')+'.'+
-    (p.x?' Teil eines Ausgleichs über '+p.x.n+' Gruppen ('+p.x.from+' an '+p.x.to+(p.x.amt?' '+money(p.x.amt,g.cur):', nur verrechnet')+').':''):'';
+    (p.x?' Gehört zur Abrechnung zwischen '+p.x.from+' und '+p.x.to+' über '+andJoin(xGroups(p.x.id))+(p.x.amt?', überwiesen '+money(p.x.amt,g.cur):', ohne Überweisung')+'.':''):'';
   show('pay');
 }
 $('pBack').onclick=()=>{ show('group'); renderGroup(); };
@@ -812,7 +814,7 @@ $('pSave').onclick=()=>{
 };
 $('pDel').onclick=async()=>{
   const p=DB.recs[PD.pid], parts=p.x?Object.values(DB.recs).filter(r=>r.t==='p'&&!r.del&&r.x&&r.x.id===p.x.id):[p];
-  if(!await ask('Ausgleich löschen?',parts.length>1?'Er gehört zu einem Ausgleich über '+parts.length+' Gruppen. Alle Teile werden auf allen Geräten entfernt.':'Die Zahlung wird auf allen Geräten entfernt.','Löschen')) return;
+  if(!await ask('Ausgleich löschen?',parts.length>1?'Er gehört zur Abrechnung über '+andJoin(xGroups(p.x.id))+'. Alle Teile werden auf allen Geräten entfernt.':'Die Zahlung wird auf allen Geräten entfernt.','Löschen')) return;
   parts.forEach(r=>del(r.id)); show('group'); renderGroup(); };
 
 /* ---------- Ausgleich über Gruppen hinweg ---------- */
@@ -827,25 +829,25 @@ function renderXPay(keepInput){
   XP.X=X; $('xSave').hidden=false;
   const nm=esc(X.name), n=X.parts.length;
   $('xBackL').textContent=XP.back==='group'&&DB.recs[CURG]?DB.recs[CURG].name:'Gruppen';
-  $('xTitle').textContent='Mit '+X.name+' ausgleichen';
-  $('xSub').textContent=n===1?'Offen in einer Gruppe.':'Offen in '+n+' Gruppen, wird gemeinsam verrechnet.';
+  $('xTitle').textContent='Mit '+X.name+' abrechnen';
+  $('xSub').textContent='Aus '+andJoin(X.parts.map(p=>DB.recs[p.g].name));
   $('xParts').innerHTML=X.parts.map(p=>{ const g=DB.recs[p.g];
     return '<div class="row xrow"><span class="gico">'+rosette(g.id,true)+'</span><span class="t"><b>'+esc(g.name)+'</b><small>'+(p.v>0?nm+' schuldet dir':'Du schuldest '+nm)+'</small></span>'+
       '<span class="amt"><b class="'+(p.v>0?'pos':'neg')+'">'+(p.v>0?'+':'−')+esc(moneyAbs(p.v,X.cur))+'</b></span></div>'; }).join('')+
-    '<div class="row xrow xsum"><span class="t"><b>Unterm Strich</b><small>'+(X.net>0?nm+' schuldet dir':X.net<0?'Du schuldest '+nm:'Gleicht sich genau aus')+'</small></span>'+
+    '<div class="row xrow xsum"><span class="t"><b>Zusammen</b><small>'+(X.net>0?nm+' schuldet dir':X.net<0?'Du schuldest '+nm:'Ihr seid quitt')+'</small></span>'+
     '<span class="amt"><b class="'+(X.net>0?'pos':X.net<0?'neg':'zero')+'">'+esc(money(Math.abs(X.net),X.cur))+'</b></span></div>';
   $('xPayBox').hidden=!X.net;
-  $('xDir').textContent=X.net<0?'Du zahlst '+X.name:X.name+' zahlt dir';
+  $('xDir').textContent=X.net<0?'Du überweist '+X.name:X.name+' überweist dir';
   $('xCur').textContent=X.cur;
   if(!keepInput||!XP.touched) $('xAmt').value=X.net?centsStr(Math.abs(X.net)):'';
-  $('xSave').textContent=!X.net?'Verrechnen':n>1?'Ausgleich über '+n+' Gruppen speichern':'Ausgleich speichern';
+  $('xSave').textContent='Begleichen';
   xHint();
 }
 function xHint(){
   const X=XP.X; if(!X) return; const P=toCents($('xAmt').value), full=Math.abs(X.net);
-  $('xHint').textContent=!X.net?'Was ihr euch gegenseitig schuldet, hebt sich genau auf. Es wird kein Geld überwiesen; in jeder Gruppe wird der Betrag als Ausgleich eingetragen.'
-    :(P>0&&P<full?'Teilzahlung: '+money(full-P,X.cur)+' bleiben offen. ':'')+
-     (X.parts.length>1?'In jeder Gruppe wird ein Ausgleich eingetragen; was sich gegenseitig aufhebt, wird verrechnet. Überwiesen wird nur der Betrag oben.':'Wird als Ausgleich in der Gruppe eingetragen.');
+  $('xHint').textContent=!X.net?'Was ihr euch gegenseitig schuldet, hebt sich genau auf. Niemand muss etwas überweisen, die Gruppen werden nur miteinander verrechnet.'
+    :(P>0&&P<full?'Danach bleiben '+money(full-P,X.cur)+' offen. ':'')+
+     (X.parts.length>1?'Überwiesen wird nur der Betrag oben, der Rest wird zwischen den Gruppen verrechnet.':'Wird als Ausgleich in der Gruppe eingetragen.');
 }
 $('xAmt').oninput=()=>{ XP.touched=true; xHint(); };
 $('xBack').onclick=()=>{ if(XP.back==='group'&&DB.recs[CURG]&&!DB.recs[CURG].del){ show('group'); renderGroup(); } else { show('home'); renderHome(); } };
@@ -854,7 +856,7 @@ $('xSave').onclick=()=>{
   const full=Math.abs(X.net), P=X.net?toCents($('xAmt').value):0;
   if(X.net&&!(P>0&&P<=full)){ $('xAmt').classList.add('bad'); $('xAmt').focus(); $('xHint').textContent=P>full?'Höchstens '+money(full,X.cur)+'; mehr ist nicht offen.':'Bitte einen Betrag eintragen.'; return setTimeout(()=>$('xAmt').classList.remove('bad'),1600); }
   const plan=crossPlan(X,P), xid=uid(), meName=MYNAME||nameOf(X.parts[0].me);
-  const x={id:xid,from:X.net<0?meName:X.name,to:X.net<0?X.name:meName,amt:P,n:new Set(plan.map(p=>p.g)).size};
+  const x={id:xid,from:X.net<0?meName:X.name,to:X.net<0?X.name:meName,amt:P,full:P===full,n:new Set(plan.map(p=>p.g)).size};
   const date=$('xDate').value||isoDay(), note=$('xNote').value.trim();
   plan.forEach(p=>put({id:uid(),t:'p',g:p.g,from:p.v<0?p.me:p.other,to:p.v<0?p.other:p.me,amt:p.c,date,note,x}));
   if(XP.back==='group'&&DB.recs[CURG]){ show('group'); renderGroup(); } else { show('home'); renderHome(); }
@@ -978,9 +980,13 @@ function renderAct(){
       const x=myEffect(r,me); sub=money(r.base,g.cur)+(x>0?', du bekommst '+moneyAbs(x,g.cur):x<0?', du schuldest '+moneyAbs(x,g.cur):''); }
     else if(r.t==='p'&&r.x){ ico='pay'; const mineName=normName(MYNAME);
       const actor=mine?mineName:normName(r.by), other=[r.x.from,r.x.to].find(n=>normName(n)!==actor)||r.x.to;
-      const withWhom=normName(other)===mineName?'dir':'<b>'+esc(other)+'</b>';
-      txt=who+(r.del?'den Ausgleich mit '+withWhom+' über '+r.x.n+' Gruppen gelöscht.':'mit '+withWhom+' über '+r.x.n+' Gruppen ausgeglichen.');
-      sub=r.x.amt?(normName(r.x.from)===mineName?'Du an ':r.x.from+' an ')+(normName(r.x.to)===mineName?'dich ':r.x.to+' ')+money(r.x.amt,g.cur):'Nur verrechnet, ohne Zahlung'; }
+      const withWhom=normName(other)===mineName?'dir':'<b>'+esc(other)+'</b>', gs=esc(andJoin(xGroups(r.x.id)));
+      const isMe=n=>normName(n)===mineName, payer=isMe(r.x.from)?'Du hast':'<b>'+esc(r.x.from)+'</b> hat', payee=isMe(r.x.to)?'dir':'<b>'+esc(r.x.to)+'</b>';
+      if(r.del) txt=who+'die Abrechnung mit '+withWhom+' gelöscht.';
+      else if(r.x.full===false) txt=payer+' '+payee+' '+esc(money(r.x.amt,g.cur))+' überwiesen, verrechnet über '+gs+'.';
+      else txt=who+'mit '+withWhom+' alles beglichen.';
+      const gsRaw=andJoin(xGroups(r.x.id));
+      sub=r.x.full===false?'':r.x.amt?gsRaw+', überwiesen '+money(r.x.amt,g.cur):gsRaw+', ohne Überweisung'; }
     else if(r.t==='p'){ ico='pay'; txt=who+'den Ausgleich <b>'+esc(nameOf(r.from))+' an '+esc(nameOf(r.to))+'</b> in '+esc(g.name)+' '+verb+'.'; sub=money(r.amt,g.cur); }
     else if(r.t==='c'){ ico='month'; txt=who+(r.del?'den Abschluss für <b>'+esc(monthLabel(r.m,true))+'</b> in '+esc(g.name)+' aufgehoben.':'den <b>'+esc(monthLabel(r.m,true))+'</b> in '+esc(g.name)+' abgerechnet.'); }
     else { ico='group'; txt=who+'die Gruppe <b>'+esc(r.name)+'</b> '+(r.del?'gelöscht':r.u-r.c<2000?'angelegt':'geändert')+'.'; }
@@ -1149,7 +1155,7 @@ $('syOff').onclick=async()=>{
   if(!await ask('Cloud-Sync trennen?','Das Gist bleibt auf GitHub erhalten, dieses Gerät gleicht nur nicht mehr ab. Die Daten auf dem Gerät bleiben.','Trennen')) return;
   SYNC=null; saveJ('sync',null); syncStatus(); renderDiag();
 };
-const APP_VERSION='2026-12-07 (4)';
+const APP_VERSION='2026-12-07 (5)';
 function renderDiag(){
   $('verInfo').textContent='App '+APP_VERSION;
   if(window.caches&&caches.keys) caches.keys().then(k=>{ k=k.filter(x=>x.startsWith('kasse-')); if(k.length) $('verInfo').textContent='App '+APP_VERSION+', Offline-Speicher '+k.join(', '); }).catch(()=>{});

@@ -43,5 +43,5 @@ Ausgaben gehen deshalb nicht verloren.
 
 ## Aktualisieren
 
-Geänderte Datei hochladen und in `sw.js` die erste Zeile hochzählen (aktuell `const CACHE = 'kasse-v4';`, beim nächsten Mal `kasse-v5`),
+Geänderte Datei hochladen und in `sw.js` die erste Zeile hochzählen (aktuell `const CACHE = 'kasse-v5';`, beim nächsten Mal `kasse-v6`),
 sonst bleibt auf dem iPhone die alte Fassung im Zwischenspeicher.
