@@ -1,4 +1,4 @@
-const CACHE = 'kasse-v3';
+const CACHE = 'kasse-v4';
 const FILES = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest', './icon-180.png', './icon-512.png', './archivo.woff2'];
 
 self.addEventListener('install', e => {

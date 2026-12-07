@@ -437,3 +437,13 @@ nav button{position:relative}
 .fxrow button{border:0;background:none;color:var(--soft);width:40px;height:40px;border-radius:50%;cursor:pointer;font-size:16px}
 .fxrow small{grid-column:1/4;font-size:13px;color:var(--soft);padding-left:2px}
 .pill.addfx{margin-top:2px}
+
+/* ---------- Über alle Gruppen ---------- */
+#groupList{margin-top:0}
+.prow{--inset:60px}
+.xrow{cursor:default;--inset:74px}
+.xrow:active{background:none}
+.xsum{--inset:16px}
+.xsum .t b{font-weight:650}
+.xsum .amt b{font-size:19px;font-stretch:125%;font-weight:720}
+#xParts{margin-top:4px}

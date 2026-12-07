@@ -32,6 +32,8 @@
 
     <section class="screen" id="home">
       <div id="homeHero"></div>
+      <h2 class="h2" id="peopleHead" hidden>Über alle Gruppen</h2>
+      <div class="sheet" id="peopleList" hidden></div>
       <h2 class="h2" id="groupHead">Gruppen</h2>
       <div class="sheet" id="groupList"></div>
       <button class="add" id="newGroup"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Neue Gruppe</button>
@@ -136,6 +138,32 @@
       <div class="stack formend">
         <button class="act pri" id="pSave">Ausgleich speichern</button>
         <button class="act warn" id="pDel" hidden>Ausgleich löschen</button>
+      </div>
+    </section>
+
+    <!-- Ausgleich über Gruppen hinweg -->
+    <section class="screen" id="xpay" hidden>
+      <div class="topbar">
+        <button class="back" id="xBack"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span id="xBackL">Gruppen</span></button>
+      </div>
+      <h1 class="gtitle" id="xTitle"></h1>
+      <p class="gmem" id="xSub"></p>
+      <div class="sheet" id="xParts"></div>
+      <div id="xPayBox">
+        <label class="fl" for="xAmt" id="xDir"></label>
+        <div class="amtbox">
+          <input type="text" inputmode="decimal" id="xAmt" autocomplete="off" aria-label="Betrag">
+          <span class="curtag" id="xCur"></span>
+        </div>
+      </div>
+      <div class="list">
+        <div class="lrow"><label for="xDate">Datum</label><input type="date" id="xDate"></div>
+      </div>
+      <label class="fl" for="xNote">Notiz</label>
+      <input type="text" id="xNote" placeholder="Zum Beispiel: per Überweisung" autocomplete="off">
+      <p class="shint" id="xHint"></p>
+      <div class="stack formend">
+        <button class="act pri" id="xSave">Ausgleich speichern</button>
       </div>
     </section>
 

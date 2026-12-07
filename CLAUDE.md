@@ -22,6 +22,10 @@ Statische PWA für GitHub Pages, kein Build-Schritt, keine Abhängigkeiten. Schw
 - Monatsabschluss: ID `c:<Gruppe>:<JJJJ-MM>` (fest, damit zwei Geräte denselben Datensatz schreiben). Abrechnen trägt
   Ausgleiche mit `close:<JJJJ-MM>` zum Monatsende ein. Ein Monat gilt als abgerechnet, wenn ein Abschluss ≥ Monat existiert
   und zu dessen Ende alle quitt sind (`monthState`); ändert sich danach etwas im Zeitraum, ist er von selbst wieder offen.
+- Ausgleich über Gruppen: `crossDebts()` sammelt je Person (gleicher Name, gleiche Währung) die Beträge aus den
+  Ausgleichsvorschlägen jeder Gruppe zwischen dir und ihr. Gespeichert wird je Gruppe ein normaler Ausgleich mit
+  `x:{id,from,to,amt,n}` (Namen, überwiesener Gesamtbetrag); Gegenläufiges wird voll verrechnet, Teilzahlungen füllen
+  die größten Posten zuerst (`crossPlan`). Löschen eines Teils löscht alle Teile mit derselben `x.id`.
 - „Neu“: rein lokal je Gerät (`kasse.seen` je Gruppe, `kasse.seenact`, `kasse.seen0` = erster Start). Neu = von anderem
   Gerät geschrieben und `u` nach dem letzten Blick. Gesehen wird beim Verlassen der Gruppe/Aktivität oder der App markiert.
 - Beträge sind ganze Cent. Ausgabe: `amt` in `cur`, `rate` (Gruppenwährung je 1 `cur`), `base` = round(amt·rate),
