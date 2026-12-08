@@ -381,7 +381,7 @@ function syncIfStale(){ if(SYNC&&SYNC.gist&&(!SYNC.last||Date.now()-SYNC.last>3e
 let DRAW=false;                        // Rosette nur beim Öffnen einer Gruppe einmal zeichnen
 const OPENM=new Set();                 // abgerechnete Monate, die gerade aufgeklappt sind
 function openGroup(id){ syncIfStale(); if(CURG&&CURG!==id&&!$('group').hidden) markSeen(CURG); CURG=id; GVIEW='list'; DRAW=true; OPENM.clear(); $('q').value=''; $('clear').style.display='none'; show('group'); renderGroup(); }
-$('gBack').onclick=()=>{ markSeen(CURG); show('home'); renderHome(); };
+$('gBack').onclick=$('gBack2').onclick=()=>{ markSeen(CURG); show('home'); renderHome(); };
 $('gEdit').onclick=()=>openGroupForm(CURG);
 document.querySelectorAll('#gSeg button').forEach(b=>b.onclick=()=>{ GVIEW=b.dataset.v; renderGroup(); });
 $('q').oninput=()=>{ $('clear').style.display=$('q').value?'block':'none'; renderList(); };
@@ -1155,7 +1155,7 @@ $('syOff').onclick=async()=>{
   if(!await ask('Cloud-Sync trennen?','Das Gist bleibt auf GitHub erhalten, dieses Gerät gleicht nur nicht mehr ab. Die Daten auf dem Gerät bleiben.','Trennen')) return;
   SYNC=null; saveJ('sync',null); syncStatus(); renderDiag();
 };
-const APP_VERSION='2026-12-07 (5)';
+const APP_VERSION='2026-12-08 (6)';
 function renderDiag(){
   $('verInfo').textContent='App '+APP_VERSION;
   if(window.caches&&caches.keys) caches.keys().then(k=>{ k=k.filter(x=>x.startsWith('kasse-')); if(k.length) $('verInfo').textContent='App '+APP_VERSION+', Offline-Speicher '+k.join(', '); }).catch(()=>{});
