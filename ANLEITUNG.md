@@ -24,7 +24,7 @@ Alle Dateien gehören in **dasselbe Verzeichnis**, ohne Unterordner.
 3. **Settings → Pages** → Branch `main`, Ordner `/ (root)` → **Save**
 4. Ein bis zwei Minuten warten
 
-Adresse: `https://philippwirtz.github.io/split/`
+Adresse: `https://philippdraxler.github.io/split/`
 
 ## Auf den Homescreen legen
 

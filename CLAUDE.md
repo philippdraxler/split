@@ -12,7 +12,7 @@ Statische PWA für GitHub Pages, kein Build-Schritt, keine Abhängigkeiten. Schw
 
 ## Regeln
 - Jede Auslieferung: `CACHE` in `sw.js` hochzählen (`kasse-vN`), `APP_VERSION` in `app.js` anpassen.
-- **Gleiche Adresse wie espanol** (philippwirtz.github.io): localStorage und Cache-Speicher werden geteilt.
+- **Gleiche Adresse wie espanol** (philippdraxler.github.io): localStorage und Cache-Speicher werden geteilt.
   Alle Schlüssel tragen den Präfix `kasse.`; der Service Worker löscht nur Caches mit Präfix `kasse-`.
   Einzige bewusste Ausnahme: `app.gh` (Token der Spanisch-App) wird gelesen, nie geschrieben.
 - Service Worker darf Fremd-Adressen (api.github.com, open.er-api.com) nie cachen.
