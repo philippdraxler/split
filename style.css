@@ -209,6 +209,8 @@ input[type=search]::placeholder{color:var(--faint)}
   display:grid;place-items:center;border:1px solid var(--rule);background:var(--sheet);color:var(--ink);box-shadow:var(--lift);
 }
 .fabback svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.fabsolo{position:sticky;bottom:calc(78px + env(safe-area-inset-bottom));z-index:5;height:52px;margin-top:14px;pointer-events:none}
+.fabsolo .fabback{pointer-events:auto}
 .fabback:active{transform:scale(.94);opacity:.88}
 
 /* Salden */
