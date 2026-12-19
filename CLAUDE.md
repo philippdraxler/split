@@ -22,10 +22,14 @@ Statische PWA für GitHub Pages, kein Build-Schritt, keine Abhängigkeiten. Schw
 - Monatsabschluss: ID `c:<Gruppe>:<JJJJ-MM>` (fest, damit zwei Geräte denselben Datensatz schreiben). Abrechnen trägt
   Ausgleiche mit `close:<JJJJ-MM>` zum Monatsende ein. Ein Monat gilt als abgerechnet, wenn ein Abschluss ≥ Monat existiert
   und zu dessen Ende alle quitt sind (`monthState`); ändert sich danach etwas im Zeitraum, ist er von selbst wieder offen.
-- Abrechnen pro Person (über Gruppen hinweg, Wortwahl in der App: „Pro Person“, „Alles mit X begleichen“, „Mit X abrechnen“): `crossDebts()` sammelt je Person (gleicher Name, gleiche Währung) die Beträge aus den
+- Abrechnen pro Person (über Gruppen hinweg, Wortwahl in der App: „Alles mit X begleichen“, „Mit X abrechnen“): `crossDebts()` sammelt je Person (gleicher Name, gleiche Währung) die Beträge aus den
   Ausgleichsvorschlägen jeder Gruppe zwischen dir und ihr. Gespeichert wird je Gruppe ein normaler Ausgleich mit
-  `x:{id,from,to,amt,full,n}` (Namen, überwiesener Betrag, ob alles beglichen); Gegenläufiges wird voll verrechnet, Teilzahlungen füllen
-  die größten Posten zuerst (`crossPlan`). Löschen eines Teils löscht alle Teile mit derselben `x.id`.
+  `x:{id,from,to,amt,full,n}` (Namen, überwiesener Betrag, ob in allen Gruppen alles beglichen, Zahl der Gruppen). Löschen eines Teils löscht alle Teile mit derselben `x.id`.
+  Teilzahlung: `XP.c` = je Gruppe der Betrag, der jetzt beglichen wird (0 bis volle Schuld dort). Der Überweisungsbetrag ist
+  immer abgeleitet: `xNet()` = Summe der Gruppenbeträge mit Vorzeichen (sie schuldet dir +, du ihr −); Gegenläufiges wird also verrechnet.
+  Tippt man den Gesamtbetrag, verteilt `crossSplit(X,P,mode)` ihn: `big` größte Posten zuerst (Standard), `small` kleinste zuerst
+  (schließt ganze Gruppen), `prop` anteilig (`allocate`, Summe exakt). Gegenläufiges wird dabei voll verrechnet. Danach ist jede Gruppe einzeln änderbar.
+  Speichern wird abgelehnt, wenn nichts gewählt ist oder die Summe gegen die Richtung von `X.net` läuft.
 - „Neu“: rein lokal je Gerät (`kasse.seen` je Gruppe, `kasse.seenact`, `kasse.seen0` = erster Start). Neu = von anderem
   Gerät geschrieben und `u` nach dem letzten Blick. Gesehen wird beim Verlassen der Gruppe/Aktivität oder der App markiert.
 - Beträge sind ganze Cent. Ausgabe: `amt` in `cur`, `rate` (Gruppenwährung je 1 `cur`), `base` = round(amt·rate),
@@ -34,12 +38,14 @@ Statische PWA für GitHub Pages, kein Build-Schritt, keine Abhängigkeiten. Schw
   (Gleichstand: größere Geräte-ID). Wiederherstellen spielt den alten Stand als neue Änderung ein (`restoreDB`).
 
 ## Prüfen ohne iPhone
-`python -m http.server`, im Browser öffnen; `api.github.com` per Playwright-Route mocken
+`python -m http.server`, im Browser öffnen (Playwright ist nicht installiert; Chrome headless mit `--remote-debugging-port` und ein Node-Skript über das Debug-Protokoll geht auch, Daten über `put()` im Seitenkontext anlegen); `api.github.com` per Playwright-Route mocken
 (Gist im Speicher, GET/POST/PATCH/DELETE) und zwei Browser-Kontexte als zwei Geräte abgleichen.
 
 ## Gestaltung („Schein")
+- Startseite: die Frage ist „bei wem bin ich offen?“. Je Person (`crossDebts()`, auch bei nur einer Gruppe) ein kleiner Schein (`.note.slim`, Rosette aus dem Schlüssel `name|Währung`), Tipp öffnet „Mit X abrechnen“. Die Summe über alle Gruppen ist nur eine ruhige Zeile (`.hsum`), darunter die Gruppenliste. Ohne offene Person: ein Schein „quitt“.
 - Ein lautes Element: der Saldo als kleiner Geldschein (`.note`) mit Guilloche-Rosette. `rosette(seed)` erzeugt das Muster
-  deterministisch aus der Gruppen-ID — dieselbe Rosette ist das Gruppensymbol in der Liste. Alles andere bleibt ruhig.
+  deterministisch aus der Gruppen-ID — dieselbe Rosette ist das Gruppensymbol in der Liste. Alles andere bleibt ruhig. Text im Schein steht nie über der Rosette: Textblöcke (.n-who, .n-text, .n-more) sind auf 58–60 % der Breite begrenzt, nur Knöpfe mit vollem Hintergrund dürfen hineinragen.
+  Ausnahme in „Mit X abrechnen“: je Gruppe ein dünner Streifen (`.xbar`), Gold (`--rose2`) = jetzt beglichen, gestrichelt = bleibt offen (Abriss am Schein).
 - Eine Schrift, Breite als Rolle: `font-stretch:125%` für Beträge und Titel, 100 % für Text. Zahlen immer `tabular-nums`.
 - Farben: Papier #EEF0F4, Tinte #1E2452, Rosette #6F79C6 / Gold #B9913A, bekommen #0F7558, schulden #B23A30.
 - Keine Versal-Labels, keine Mittelpunkt-Reihungen („A · B"), keine Monospace-Zahlen, keine Emoji — Kategorien sind Strichsymbole (`ICONS`).

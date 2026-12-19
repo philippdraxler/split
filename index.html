@@ -32,8 +32,6 @@
 
     <section class="screen" id="home">
       <div id="homeHero"></div>
-      <h2 class="h2" id="peopleHead" hidden>Pro Person</h2>
-      <div class="sheet" id="peopleList" hidden></div>
       <h2 class="h2" id="groupHead">Gruppen</h2>
       <div class="sheet" id="groupList"></div>
       <button class="add" id="newGroup"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Neue Gruppe</button>
@@ -153,6 +151,11 @@
       <p class="gmem" id="xSub"></p>
       <div class="sheet" id="xParts"></div>
       <div id="xPayBox">
+        <div class="tabs" id="xMode">
+          <button data-m="big" aria-pressed="true">Größte zuerst</button>
+          <button data-m="prop" aria-pressed="false">Anteilig</button>
+          <button data-m="small" aria-pressed="false">Kleinste zuerst</button>
+        </div>
         <label class="fl" for="xAmt" id="xDir"></label>
         <div class="amtbox">
           <input type="text" inputmode="decimal" id="xAmt" autocomplete="off" aria-label="Betrag">
