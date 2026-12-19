@@ -277,17 +277,20 @@ function crossDebts(){
   }
   return Object.values(P).sort((a,b)=>Math.abs(b.net)-Math.abs(a.net)||a.name.localeCompare(b.name));
 }
-/* Wer zahlt wie viel in welcher Gruppe, wenn insgesamt P (Cent, ≤ |net|) fließt: Gegenläufiges wird voll verrechnet,
-   in der Zahlrichtung wird bis P + Gegenläufiges aufgefüllt, größte Posten zuerst. */
+/* Verteilung von P (Cent, ≤ |net|) auf die Gruppen: Gegenläufiges wird voll verrechnet, in Zahlrichtung wird bis P + Gegenläufiges
+   aufgefüllt. mode: big = größte Posten zuerst, small = kleinste zuerst (schließt ganze Gruppen), prop = anteilig.
+   Ergebnis {Gruppe: Cent}; danach darf jeder Betrag einzeln angepasst werden. */
 const andJoin=a=>a.length<2?(a[0]||''):a.slice(0,-1).join(', ')+' und '+a[a.length-1];
 function xGroups(xid){ return [...new Set(Object.values(DB.recs).filter(r=>r.t==='p'&&r.x&&r.x.id===xid).map(r=>r.g))].filter(g=>DB.recs[g]).map(g=>DB.recs[g].name); }
-function crossPlan(X,P){
+function crossSplit(X,P,mode){
   const sign=X.net?Math.sign(X.net):1, same=X.parts.filter(p=>Math.sign(p.v)===sign), opp=X.parts.filter(p=>Math.sign(p.v)!==sign);
   let budget=P+opp.reduce((a,p)=>a+Math.abs(p.v),0);
-  const out=opp.map(p=>({...p,c:Math.abs(p.v)}));
-  [...same].sort((a,b)=>Math.abs(b.v)-Math.abs(a.v)).forEach(p=>{ const c=Math.min(Math.abs(p.v),budget); budget-=c; out.push({...p,c}); });
-  return out.filter(p=>p.c>0);
+  const out={}; opp.forEach(p=>out[p.g]=Math.abs(p.v)); same.forEach(p=>out[p.g]=0);
+  if(mode==='prop'){ const w={}; same.forEach(p=>w[p.g]=Math.abs(p.v)); Object.assign(out,allocate(budget,w)); same.forEach(p=>out[p.g]=out[p.g]||0); }
+  else [...same].sort((a,b)=>(mode==='small'?-1:1)*(Math.abs(b.v)-Math.abs(a.v))).forEach(p=>{ const c=Math.min(Math.abs(p.v),budget); budget-=c; out[p.g]=c; });
+  return out;
 }
+const xNet=(X,c)=>X.parts.reduce((a,p)=>a+Math.sign(p.v)*(c[p.g]||0),0);   // > 0: sie überweist dir, < 0: du ihr
 const INV_CURS=['CRC','JPY','HUF','THB','MXN','CZK','ISK','KRW','IDR','COP','CLP','ARS'];
 const invOf=(cur,rate)=>rate?rate<0.05:INV_CURS.includes(cur);
 function myEffect(e,me){              // was diese Ausgabe für mich bedeutet: + bekomme ich, − schulde ich
@@ -347,32 +350,24 @@ function renderHome(){
     b.onclick=()=>openGroup(g.id);
     L.appendChild(b);
   });
-  const H=$('homeHero'), curs=Object.keys(tot);
+  /* Startseite: die Frage ist „bei wem bin ich offen?“ — je Person ein kleiner Schein, die Summe nur eine ruhige Zeile */
+  const H=$('homeHero'), curs=Object.keys(tot), X=crossDebts();
+  const sumLine=()=>{ const main=curs.sort((a,b)=>Math.abs(tot[b])-Math.abs(tot[a]))[0], t=tot[main]||0;
+    return '<p class="hsum">'+(t>0?'Insgesamt bekommst du ':t<0?'Insgesamt schuldest du ':'Über alle Gruppen seid ihr ')+'<b class="'+(t>0?'pos':t<0?'neg':'')+'">'+(t?esc(moneyAbs(t,main)):'quitt')+'</b>'+
+      curs.filter(c=>c!==main&&tot[c]).map(c=>', außerdem <b>'+esc((tot[c]>0?'+':'−')+moneyAbs(tot[c],c))+'</b>').join('')+'.</p>'; };
   if(!G.length){
     H.innerHTML='<div class="note">'+rosette('kasse')+'<p class="n-amt n-q">Wer hat was bezahlt?</p>'+
       '<p class="n-text">Leg eine Gruppe an, etwa für den Haushalt oder eine Reise, und trag ein, wer was bezahlt hat. Die Kasse rechnet aus, wer wem etwas schuldet.</p></div>';
+  }else if(!X.length){
+    H.innerHTML='<div class="note">'+rosette('kasse')+'<p class="n-who">Über alle Gruppen seid ihr</p><p class="n-amt">quitt</p></div>';
   }else{
-    const main=curs.length?curs.sort((a,b)=>Math.abs(tot[b])-Math.abs(tot[a]))[0]:(G[0].cur||'EUR'), t=tot[main]||0;
-    const others=curs.filter(c=>c!==main&&tot[c]);
-    H.innerHTML='<div class="note">'+rosette('kasse')+
-      '<p class="n-who">'+(t>0?'Insgesamt bekommst du':t<0?'Insgesamt schuldest du':'Über alle Gruppen seid ihr')+'</p>'+
-      '<p class="n-amt '+(t>0?'pos':t<0?'neg':'')+'">'+(t?esc(moneyAbs(t,main)):'quitt')+'</p>'+
-      ((get[main]&&owe[main])?'<p class="n-more">Darin: '+esc(money(get[main],main))+' zu bekommen, '+esc(money(owe[main],main))+' zu zahlen.</p>':'')+
-      (others.length?'<p class="n-more">Außerdem '+others.map(c=>esc((tot[c]>0?'+':'−')+moneyAbs(tot[c],c))).join(', ')+'.</p>':'')+'</div>';
+    H.innerHTML=X.map(x=>{ const g=x.net>0?'pos':x.net<0?'neg':'';
+      return '<button class="note slim" data-x="'+esc(x.key)+'">'+rosette(x.key)+
+        '<p class="n-who">'+(x.net>0?esc(x.name)+' schuldet dir':x.net<0?'Du schuldest '+esc(x.name):'Mit '+esc(x.name))+'</p>'+
+        '<p class="n-amt '+g+'">'+(x.net?esc(moneyAbs(x.net,x.cur)):'quitt')+'</p>'+
+        '<p class="n-more">'+esc(andJoin(x.parts.map(p=>DB.recs[p.g].name)))+'</p></button>'; }).join('')+sumLine();
+    H.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>openXPay(b.dataset.x,'home'));
   }
-  // Pro Person: nur zeigen, wenn jemand in mehreren Gruppen mit dir offen ist
-  const X=crossDebts(), PL=$('peopleList'), multi=X.some(x=>x.parts.length>1);
-  PL.hidden=$('peopleHead').hidden=!multi; PL.innerHTML='';
-  if(multi) X.forEach(x=>{
-    const b=document.createElement('button'); b.className='row prow';
-    b.innerHTML='<span class="ava"></span><span class="t"><b></b><small></small></span><span class="amt"><small></small><b></b></span>';
-    b.querySelector('.ava').textContent=initial(x.name); b.querySelector('.t b').textContent=x.name;
-    b.querySelector('.t small').textContent=x.parts.map(p=>DB.recs[p.g].name).join(', ');
-    const [lbl,cls,val]=x.net>0?['schuldet dir','pos',moneyAbs(x.net,x.cur)]:x.net<0?['du schuldest','neg',moneyAbs(x.net,x.cur)]:['','zero','quitt'];
-    b.querySelector('.amt small').textContent=lbl; const ab=b.querySelector('.amt b'); ab.textContent=val; ab.className=cls;
-    b.onclick=()=>openXPay(x.key,'home');
-    PL.appendChild(b);
-  });
   $('homeHint').textContent=!SYNC||!SYNC.gist?'Unter Einstellungen mit GitHub verbinden, dann erscheinen Ausgaben vom anderen iPhone automatisch.':'';
 }
 
@@ -822,42 +817,66 @@ $('pDel').onclick=async()=>{
 /* Gespeichert wird je Gruppe ein normaler Ausgleich; alle Teile tragen x = {id, from, to, amt, n} (Namen, Gesamtbetrag),
    damit Liste, Aktivität und Löschen sie als einen Vorgang erkennen. */
 let XP=null;
-function openXPay(key,back){ XP={key,back,touched:false}; $('xDate').value=isoDay(); $('xNote').value=''; renderXPay(); show('xpay'); }
+function openXPay(key,back){ XP={key,back,touched:false,mode:'big',c:{}}; $('xDate').value=isoDay(); $('xNote').value=''; renderXPay(); show('xpay'); }
 function renderXPay(keepInput){
   const X=crossDebts().find(x=>x.key===XP.key);
   if(!X){ XP.X=null; $('xTitle').textContent='Alles ausgeglichen'; $('xSub').textContent='Zwischen euch ist in keiner Gruppe mehr etwas offen.';
     $('xParts').innerHTML=''; $('xPayBox').hidden=true; $('xSave').hidden=true; $('xHint').textContent=''; return; }
   XP.X=X; $('xSave').hidden=false;
-  const nm=esc(X.name), n=X.parts.length;
+  const nm=esc(X.name);
+  if(!keepInput||!XP.touched) XP.c=crossSplit(X,Math.abs(X.net),'big');
+  else X.parts.forEach(p=>{ XP.c[p.g]=Math.min(XP.c[p.g]??Math.abs(p.v),Math.abs(p.v)); });
   $('xBackL').textContent=XP.back==='group'&&DB.recs[CURG]?DB.recs[CURG].name:'Gruppen';
   $('xTitle').textContent='Mit '+X.name+' abrechnen';
   $('xSub').textContent='Aus '+andJoin(X.parts.map(p=>DB.recs[p.g].name));
   $('xParts').innerHTML=X.parts.map(p=>{ const g=DB.recs[p.g];
-    return '<div class="row xrow"><span class="gico">'+rosette(g.id,true)+'</span><span class="t"><b>'+esc(g.name)+'</b><small>'+(p.v>0?nm+' schuldet dir':'Du schuldest '+nm)+'</small></span>'+
-      '<span class="amt"><b class="'+(p.v>0?'pos':'neg')+'">'+(p.v>0?'+':'−')+esc(moneyAbs(p.v,X.cur))+'</b></span></div>'; }).join('')+
+    return '<div class="row xrow"><span class="gico">'+rosette(g.id,true)+'</span><span class="t"><b>'+esc(g.name)+'</b><small>'+(p.v>0?nm+' schuldet dir ':'Du schuldest '+nm+' ')+esc(moneyAbs(p.v,X.cur))+'</small><i class="xbar" data-g="'+p.g+'"><i></i></i></span>'+
+      '<span class="amt"><input class="xin" data-g="'+p.g+'" type="text" inputmode="decimal" autocomplete="off" aria-label="Begleichen in '+esc(g.name)+'" value="'+centsStr(XP.c[p.g])+'"></span></div>'; }).join('')+
     '<div class="row xrow xsum"><span class="t"><b>Zusammen</b><small>'+(X.net>0?nm+' schuldet dir':X.net<0?'Du schuldest '+nm:'Ihr seid quitt')+'</small></span>'+
     '<span class="amt"><b class="'+(X.net>0?'pos':X.net<0?'neg':'zero')+'">'+esc(money(Math.abs(X.net),X.cur))+'</b></span></div>';
+  $('xParts').querySelectorAll('.xin').forEach(i=>{ i.oninput=()=>{ XP.touched=true; const p=X.parts.find(q=>q.g===i.dataset.g), v=toCents(i.value);
+    XP.c[p.g]=isNaN(v)||v<0?0:Math.min(v,Math.abs(p.v)); xTotal(); xBars(); xHint(); };
+    i.onblur=()=>{ i.value=centsStr(XP.c[i.dataset.g]||0); }; });
   $('xPayBox').hidden=!X.net;
-  $('xDir').textContent=X.net<0?'Du überweist '+X.name:X.name+' überweist dir';
   $('xCur').textContent=X.cur;
-  if(!keepInput||!XP.touched) $('xAmt').value=X.net?centsStr(Math.abs(X.net)):'';
-  $('xSave').textContent='Begleichen';
+  $('xMode').hidden=X.parts.length<2||!X.net;
+  $('xMode').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===XP.mode));
+  xTotal(); xBars(); $('xSave').textContent='Begleichen';
   xHint();
 }
+function xBars(){            // Streifen je Gruppe: gefüllt = jetzt beglichen, gestrichelt = bleibt offen
+  XP.X.parts.forEach(p=>{ const b=$('xParts').querySelector('.xbar[data-g="'+p.g+'"] i'); if(b) b.style.width=Math.round(100*(XP.c[p.g]||0)/Math.abs(p.v))+'%'; });
+}
+function xTotal(){            // Überweisungsbetrag aus den Gruppenbeträgen
+  const X=XP.X, T=xNet(X,XP.c);
+  $('xAmt').value=centsStr(Math.abs(T));
+  $('xDir').textContent=!T?'Keine Überweisung nötig':T<0?'Du überweist '+X.name:X.name+' überweist dir';
+}
 function xHint(){
-  const X=XP.X; if(!X) return; const P=toCents($('xAmt').value), full=Math.abs(X.net);
+  const X=XP.X; if(!X) return;
+  const left=X.parts.filter(p=>Math.abs(p.v)-(XP.c[p.g]||0)>0);
   $('xHint').textContent=!X.net?'Was ihr euch gegenseitig schuldet, hebt sich genau auf. Niemand muss etwas überweisen, die Gruppen werden nur miteinander verrechnet.'
-    :(P>0&&P<full?'Danach bleiben '+money(full-P,X.cur)+' offen. ':'')+
+    :(left.length?'Offen bleibt '+left.map(p=>DB.recs[p.g].name+' '+money(Math.abs(p.v)-(XP.c[p.g]||0),X.cur)).join(', ')+'. ':'')+
      (X.parts.length>1?'Überwiesen wird nur der Betrag oben, der Rest wird zwischen den Gruppen verrechnet.':'Wird als Ausgleich in der Gruppe eingetragen.');
 }
-$('xAmt').oninput=()=>{ XP.touched=true; xHint(); };
+$('xAmt').oninput=()=>{                // Gesamtbetrag getippt: nach gewählter Art auf die Gruppen verteilen
+  const X=XP.X; if(!X||!X.net) return; XP.touched=true;
+  const P=toCents($('xAmt').value); if(!(P>=0)) return;
+  XP.c=crossSplit(X,Math.min(P,Math.abs(X.net)),XP.mode);
+  $('xParts').querySelectorAll('.xin').forEach(i=>i.value=centsStr(XP.c[i.dataset.g]||0));
+  xBars(); xHint();
+  $('xDir').textContent=X.net<0?'Du überweist '+X.name:X.name+' überweist dir';
+};
+$('xMode').querySelectorAll('button').forEach(b=>b.onclick=()=>{ XP.mode=b.dataset.m; XP.touched=true;
+  $('xMode').querySelectorAll('button').forEach(q=>q.setAttribute('aria-pressed',q===b));
+  if(XP.X&&XP.X.net){ XP.c=crossSplit(XP.X,Math.abs(xNet(XP.X,XP.c)),XP.mode); renderXPay(true); } });
 $('xBack').onclick=()=>{ if(XP.back==='group'&&DB.recs[CURG]&&!DB.recs[CURG].del){ show('group'); renderGroup(); } else { show('home'); renderHome(); } };
 $('xSave').onclick=()=>{
   const X=XP.X; if(!X) return;
-  const full=Math.abs(X.net), P=X.net?toCents($('xAmt').value):0;
-  if(X.net&&!(P>0&&P<=full)){ $('xAmt').classList.add('bad'); $('xAmt').focus(); $('xHint').textContent=P>full?'Höchstens '+money(full,X.cur)+'; mehr ist nicht offen.':'Bitte einen Betrag eintragen.'; return setTimeout(()=>$('xAmt').classList.remove('bad'),1600); }
-  const plan=crossPlan(X,P), xid=uid(), meName=MYNAME||nameOf(X.parts[0].me);
-  const x={id:xid,from:X.net<0?meName:X.name,to:X.net<0?X.name:meName,amt:P,full:P===full,n:new Set(plan.map(p=>p.g)).size};
+  const plan=X.parts.filter(p=>XP.c[p.g]>0).map(p=>({...p,c:XP.c[p.g]})), T=xNet(X,XP.c);
+  if(!plan.length||(X.net&&T*X.net<=0)){ $('xAmt').classList.add('bad'); $('xHint').textContent=plan.length?'Das würde in die falsche Richtung überweisen. Gegenläufiges nur zusammen mit mehr in Zahlrichtung.':'Bitte einen Betrag eintragen.'; return setTimeout(()=>$('xAmt').classList.remove('bad'),1600); }
+  const xid=uid(), meName=MYNAME||nameOf(X.parts[0].me), dir=T?T:X.net||1;
+  const x={id:xid,from:dir<0?meName:X.name,to:dir<0?X.name:meName,amt:Math.abs(T),full:plan.length===X.parts.length&&plan.every(p=>p.c===Math.abs(p.v)),n:plan.length};
   const date=$('xDate').value||isoDay(), note=$('xNote').value.trim();
   plan.forEach(p=>put({id:uid(),t:'p',g:p.g,from:p.v<0?p.me:p.other,to:p.v<0?p.other:p.me,amt:p.c,date,note,x}));
   if(XP.back==='group'&&DB.recs[CURG]){ show('group'); renderGroup(); } else { show('home'); renderHome(); }
@@ -1156,7 +1175,7 @@ $('syOff').onclick=async()=>{
   if(!await ask('Cloud-Sync trennen?','Das Gist bleibt auf GitHub erhalten, dieses Gerät gleicht nur nicht mehr ab. Die Daten auf dem Gerät bleiben.','Trennen')) return;
   SYNC=null; saveJ('sync',null); syncStatus(); renderDiag();
 };
-const APP_VERSION='2026-12-08 (7)';
+const APP_VERSION='2026-12-19 (8)';
 function renderDiag(){
   $('verInfo').textContent='App '+APP_VERSION;
   if(window.caches&&caches.keys) caches.keys().then(k=>{ k=k.filter(x=>x.startsWith('kasse-')); if(k.length) $('verInfo').textContent='App '+APP_VERSION+', Offline-Speicher '+k.join(', '); }).catch(()=>{});
