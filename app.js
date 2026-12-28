@@ -25,7 +25,7 @@ const savedTheme=store.get('theme');
 if(savedTheme) html.dataset.theme=savedTheme;
 function themeMeta(){
   const cur=html.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
-  document.querySelector('meta[name=theme-color]').content=cur==='dark'?'#151937':'#EEF0F4';
+  document.querySelector('meta[name=theme-color]').content=cur==='dark'?'#232427':'#F7F6F3';
 }
 matchMedia('(prefers-color-scheme:dark)').addEventListener?.('change',themeMeta);
 $('theme').onclick=()=>{
@@ -98,7 +98,7 @@ const CAT=Object.fromEntries(CATS.map(c=>[c[0],{lbl:c[1]}]));
 
 /* ===================== Rosette ===================== */
 /* Guilloche wie auf Banknoten: Wellenbänder aus vielen phasenversetzten Linien, aus der Gruppen-ID
-   abgeleitet — jede Gruppe hat ihr eigenes Muster (Symbol in der Liste, Druck auf dem Schein). */
+   abgeleitet — jede Gruppe hat ihr eigenes Muster (Symbol in der Liste und über dem Saldo). */
 function seeded(s){ let h=2166136261; for(const c of String(s)) h=Math.imul(h^c.charCodeAt(0),16777619);
   return ()=>{ h^=h<<13; h^=h>>>17; h^=h<<5; return (h>>>0)/4294967296; }; }
 const ROSE_CACHE={};
@@ -350,7 +350,7 @@ function renderHome(){
     b.onclick=()=>openGroup(g.id);
     L.appendChild(b);
   });
-  /* Startseite: die Frage ist „bei wem bin ich offen?“ — je Person ein kleiner Schein, die Summe nur eine ruhige Zeile */
+  /* Startseite: die Frage ist „bei wem bin ich offen?“ — je Person ein Block mit Knopf, die Summe nur eine ruhige Zeile (bei einer Person überflüssig) */
   const H=$('homeHero'), curs=Object.keys(tot), X=crossDebts();
   const sumLine=()=>{ const main=curs.sort((a,b)=>Math.abs(tot[b])-Math.abs(tot[a]))[0], t=tot[main]||0;
     return '<p class="hsum">'+(t>0?'Insgesamt bekommst du ':t<0?'Insgesamt schuldest du ':'Über alle Gruppen seid ihr ')+'<b class="'+(t>0?'pos':t<0?'neg':'')+'">'+(t?esc(moneyAbs(t,main)):'quitt')+'</b>'+
@@ -361,11 +361,12 @@ function renderHome(){
   }else if(!X.length){
     H.innerHTML='<div class="note">'+rosette('kasse')+'<p class="n-who">Über alle Gruppen seid ihr</p><p class="n-amt">quitt</p></div>';
   }else{
-    H.innerHTML=X.map(x=>{ const g=x.net>0?'pos':x.net<0?'neg':'';
-      return '<button class="note slim" data-x="'+esc(x.key)+'">'+rosette(x.key)+
+    H.innerHTML=X.map((x,i)=>{ const g=x.net>0?'pos':x.net<0?'neg':'';
+      return '<button class="note slim" data-x="'+esc(x.key)+'">'+(i?'':rosette(x.key))+
         '<p class="n-who">'+(x.net>0?esc(x.name)+' schuldet dir':x.net<0?'Du schuldest '+esc(x.name):'Mit '+esc(x.name))+'</p>'+
         '<p class="n-amt '+g+'">'+(x.net?esc(moneyAbs(x.net,x.cur)):'quitt')+'</p>'+
-        '<p class="n-more">'+esc(andJoin(x.parts.map(p=>DB.recs[p.g].name)))+'</p></button>'; }).join('')+sumLine();
+        '<p class="n-more">'+esc(andJoin(x.parts.map(p=>DB.recs[p.g].name)))+'</p>'+
+        '<span class="n-go">Mit '+esc(x.name)+' abrechnen</span></button>'; }).join('')+(X.length>1?sumLine():'');
     H.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>openXPay(b.dataset.x,'home'));
   }
   $('homeHint').textContent=!SYNC||!SYNC.gist?'Unter Einstellungen mit GitHub verbinden, dann erscheinen Ausgaben vom anderen iPhone automatisch.':'';
@@ -431,7 +432,7 @@ function budgetHtml(g,B){
     '<div class="btrack'+(over?' over':'')+'"><i style="width:'+pct.toFixed(1)+'%"></i>'+mark+'</div>'+
     '<p class="bline">'+line+'</p>'+(sub?'<p class="bsub">'+esc(sub)+'</p>':'')+'</div>';
 }
-/* Der Schein spricht einen Satz: „Jonas schuldet dir 13,34 €" — bei mehreren Gegenübern als Zeilen darunter */
+/* Der Saldo spricht einen Satz: „Jonas schuldet dir 13,34 €" — bei mehreren Gegenübern als Zeilen darunter */
 function noteBody(g,bal,me,mine,spent){
   const btn=s=>'<button class="pill" data-settle="'+s.from+'|'+s.to+'|'+s.amt+'">Ausgleichen</button>';
   if(mine===null) return '<p class="n-who">Ausgaben in dieser Gruppe</p><p class="n-amt">'+esc(money(spent,g.cur))+'</p>';
@@ -526,7 +527,7 @@ function renderBal(){
   ids.forEach(k=>{ const v=bal[k], w=Math.round(Math.abs(v)/mx*50);
     h+='<div class="brow"><span class="ava'+(k===me?' me':'')+'">'+esc(initial(nameOf(k)))+'</span><span class="bn">'+esc(nameOf(k))+(k===me?' (du)':'')+
       '<small>bezahlt '+esc(money(paid[k]||0,g.cur))+', Anteil '+esc(money(share[k]||0,g.cur))+'</small>'+
-      '<div class="bbar"><i style="'+(v>=0?'left:50%;width:'+w+'%;background:var(--get)':'right:50%;width:'+w+'%;background:var(--owe)')+'"></i></div></span>'+
+      '<div class="bbar"><i style="'+(v>=0?'left:50%;width:'+w+'%;background:var(--ok)':'right:50%;width:'+w+'%;background:var(--alert)')+'"></i></div></span>'+
       '<span class="amt"><small>'+(v>0?'bekommt':v<0?'schuldet':'')+'</small><b class="'+(v>0?'pos':v<0?'neg':'zero')+'">'+(v?esc(moneyAbs(v,g.cur)):'quitt')+'</b></span></div>'; });
   h+='</div><h3 class="h2">So wird ausgeglichen</h3><div class="sheet pad">';
   const S=settle(bal);
@@ -1175,7 +1176,7 @@ $('syOff').onclick=async()=>{
   if(!await ask('Cloud-Sync trennen?','Das Gist bleibt auf GitHub erhalten, dieses Gerät gleicht nur nicht mehr ab. Die Daten auf dem Gerät bleiben.','Trennen')) return;
   SYNC=null; saveJ('sync',null); syncStatus(); renderDiag();
 };
-const APP_VERSION='2026-12-19 (8)';
+const APP_VERSION='2026-12-28 (9)';
 function renderDiag(){
   $('verInfo').textContent='App '+APP_VERSION;
   if(window.caches&&caches.keys) caches.keys().then(k=>{ k=k.filter(x=>x.startsWith('kasse-')); if(k.length) $('verInfo').textContent='App '+APP_VERSION+', Offline-Speicher '+k.join(', '); }).catch(()=>{});

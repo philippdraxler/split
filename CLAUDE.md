@@ -1,12 +1,12 @@
 # Geteilte Kasse — Hinweise für die Arbeit am Code
 
-Statische PWA für GitHub Pages, kein Build-Schritt, keine Abhängigkeiten. Schwester-App von `espanol` (gleiches Sync-Prinzip, eigene Optik).
+Statische PWA für GitHub Pages, kein Build-Schritt, keine Abhängigkeiten. Schwester-App von `espanol` (gleiches Sync-Prinzip, gleiche Gestaltung).
 
 | Datei | Inhalt |
 |---|---|
 | `app.js` | gesamte Logik, Abschnitte `/* ===== Name =====` (Speicher, Geld, Kategorien, Daten, Rechnen, Tabs, Einstellungen, Sync, Sicherung, Offline) |
 | `style.css` | alle Stile; Farb-Tokens oben in `:root` (hell) und zweimal dunkel |
-| `archivo.woff2` | Schrift Archivo (variabel, wght+wdth), OFL-Lizenz in `archivo-OFL.txt` |
+| `fonts/` | Figtree und Literata (variabel), gleiche Dateien wie in `espanol`, Lizenz `fonts/OFL.txt`; bei Änderung `CACHE` hochzählen |
 | `index.html` | nur Markup |
 | `sw.js` | Service Worker |
 
@@ -41,12 +41,14 @@ Statische PWA für GitHub Pages, kein Build-Schritt, keine Abhängigkeiten. Schw
 `python -m http.server`, im Browser öffnen (Playwright ist nicht installiert; Chrome headless mit `--remote-debugging-port` und ein Node-Skript über das Debug-Protokoll geht auch, Daten über `put()` im Seitenkontext anlegen); `api.github.com` per Playwright-Route mocken
 (Gist im Speicher, GET/POST/PATCH/DELETE) und zwei Browser-Kontexte als zwei Geräte abgleichen.
 
-## Gestaltung („Schein")
-- Startseite: die Frage ist „bei wem bin ich offen?“. Je Person (`crossDebts()`, auch bei nur einer Gruppe) ein kleiner Schein (`.note.slim`, Rosette aus dem Schlüssel `name|Währung`), Tipp öffnet „Mit X abrechnen“. Die Summe über alle Gruppen ist nur eine ruhige Zeile (`.hsum`), darunter die Gruppenliste. Ohne offene Person: ein Schein „quitt“.
-- Ein lautes Element: der Saldo als kleiner Geldschein (`.note`) mit Guilloche-Rosette. `rosette(seed)` erzeugt das Muster
-  deterministisch aus der Gruppen-ID — dieselbe Rosette ist das Gruppensymbol in der Liste. Alles andere bleibt ruhig. Text im Schein steht nie über der Rosette: Textblöcke (.n-who, .n-text, .n-more) sind auf 58–60 % der Breite begrenzt, nur Knöpfe mit vollem Hintergrund dürfen hineinragen.
-  Ausnahme in „Mit X abrechnen“: je Gruppe ein dünner Streifen (`.xbar`), Gold (`--rose2`) = jetzt beglichen, gestrichelt = bleibt offen (Abriss am Schein).
-- Eine Schrift, Breite als Rolle: `font-stretch:125%` für Beträge und Titel, 100 % für Text. Zahlen immer `tabular-nums`.
-- Farben: Papier #EEF0F4, Tinte #1E2452, Rosette #6F79C6 / Gold #B9913A, bekommen #0F7558, schulden #B23A30.
-- Keine Versal-Labels, keine Mittelpunkt-Reihungen („A · B"), keine Monospace-Zahlen, keine Emoji — Kategorien sind Strichsymbole (`ICONS`).
+## Gestaltung („Weich“)
+- Gleiche Gestaltung wie die Spanisch-App (`espanol/style.css`): gleiche Farbwerte, gleiche Schriftdateien. Ändert sich „Weich“ dort, hier nachziehen.
+- Farben nur als Variablen aus `style.css`: `--pri` Sand als Text, `--btn`/`--on-btn` gefüllte Knöpfe, `--card` Eingabefelder und ruhige Knöpfe, `--ok` bekommen, `--alert` schulden, `--rad`/`--saf-g` Rosette. Hell und dunkel immer beide setzen (dunkel steht zweimal), `theme-color` in `index.html` und `themeMeta()`.
+- Schriften: `--lit` (Literata) für Überschriften, Gruppennamen und große Beträge, `--font` (Figtree) für alles andere. Zahlen immer `tabular-nums`.
+- Keine Rahmen, Linien, Schatten oder Kästen um Inhalte. Abstand trennt. Flächen nur für Bedienbares und Hinweise.
+- Saldo mittig: Rosette, Satz, Betrag, Knopf (`.note`). `rosette(seed)` erzeugt das Muster deterministisch aus der Gruppen-ID, dieselbe Rosette ist das Gruppensymbol in der Liste.
+- Startseite: die Frage ist „bei wem bin ich offen?“. Je Person (`crossDebts()`, auch bei nur einer Gruppe) ein Block (`.note.slim`), der ganze Block öffnet „Mit X abrechnen“. Rosette nur beim ersten. Die Summenzeile (`.hsum`) erscheint erst ab zwei Personen. Ohne offene Person: „quitt“.
+- „Mit X abrechnen“: je Gruppe ein Streifen (`.xbar`), Sand = jetzt beglichen, blass = bleibt offen.
+- Auswahl (Ausgaben/Salden/Statistik, Aufteilen) ist Text mit Unterstrich in Sand. Tippflächen mindestens 44 px hoch.
+- Keine Versal-Labels, keine Mittelpunkt-Reihungen („A · B“), keine Emoji: Kategorien sind Strichsymbole (`ICONS`).
 - Neue Ausgabe beginnt mit dem Betrag (Fokus auf `#eAmt`).

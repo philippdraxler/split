@@ -8,14 +8,14 @@ Technisch aufgebaut wie *Español de bolsillo*: statische Web-App, offline nutzb
 | Datei | Zweck |
 |---|---|
 | `index.html` | Die App: Gruppen, Ausgaben, Salden, Aktivität, Einstellungen |
-| `style.css` | Aussehen (hell/dunkel) |
-| `archivo.woff2` | Schrift (Archivo, frei unter OFL, siehe `archivo-OFL.txt`) |
+| `style.css` | Aussehen (hell/dunkel, wie die Spanisch-App) |
+| `fonts/` | Schriften (Figtree und Literata, frei unter OFL, siehe `fonts/OFL.txt`) |
 | `app.js` | Programmlogik: Aufteilen, Salden, Schulden vereinfachen, Cloud-Sync, Sicherung |
 | `sw.js` | Service Worker — macht die App offline nutzbar |
 | `manifest.webmanifest` | Name, Farben, Vollbildmodus |
 | `icon-180.png` / `icon-512.png` | Icons für Homescreen und App-Umschalter |
 
-Alle Dateien gehören in **dasselbe Verzeichnis**, ohne Unterordner.
+Alle Dateien gehören in **dasselbe Verzeichnis**, die Schriften in den Unterordner `fonts`.
 
 ## Hochladen zu GitHub Pages
 
@@ -43,5 +43,5 @@ Ausgaben gehen deshalb nicht verloren.
 
 ## Aktualisieren
 
-Geänderte Datei hochladen und in `sw.js` die erste Zeile hochzählen (aktuell `const CACHE = 'kasse-v5';`, beim nächsten Mal `kasse-v6`),
+Geänderte Datei hochladen und in `sw.js` die erste Zeile hochzählen (aktuell `const CACHE = 'kasse-v9';`, beim nächsten Mal `kasse-v10`),
 sonst bleibt auf dem iPhone die alte Fassung im Zwischenspeicher.
