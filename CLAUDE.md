@@ -5,6 +5,7 @@ Statische PWA für GitHub Pages, kein Build-Schritt, keine Abhängigkeiten. Schw
 | Datei | Inhalt |
 |---|---|
 | `app.js` | gesamte Logik, Abschnitte `/* ===== Name =====` (Speicher, Geld, Kategorien, Daten, Rechnen, Tabs, Einstellungen, Sync, Sicherung, Offline) |
+| `wisch.js` | Wischen nach rechts = zurück; `SW_BACK` ordnet jedem Bildschirm seinen Zurück-Knopf zu, bei neuen Bildschirmen ergänzen. Drückt nur vorhandene Knöpfe. Formulare (`SW_FORMS`) mit Eingaben (`swDirty`, `show()` setzt zurück) verlässt Wischen nicht |
 | `style.css` | alle Stile; Farb-Tokens oben in `:root` (hell) und zweimal dunkel |
 | `fonts/` | Figtree und Literata (variabel), gleiche Dateien wie in `espanol`, Lizenz `fonts/OFL.txt`; bei Änderung `CACHE` hochzählen |
 | `index.html` | nur Markup |

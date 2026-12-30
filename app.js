@@ -315,7 +315,8 @@ function tab(t){
   scrollTo(0,0);
 }
 const SCREENS=['home','group','edit','pay','gform','month','xpay'];
-function show(id){ SCREENS.forEach(s=>$(s).hidden=s!==id); scrollTo(0,0); }
+let swDirty=false;                     // ungespeicherte Eingaben im offenen Formular (wisch.js)
+function show(id){ swDirty=false; SCREENS.forEach(s=>$(s).hidden=s!==id); scrollTo(0,0); }
 function rerender(){                   // nach Abgleich: sichtbaren Stand neu zeichnen, Formulare nicht anfassen
   updateBadge();
   if(TAB==='act') renderAct();
@@ -1176,7 +1177,7 @@ $('syOff').onclick=async()=>{
   if(!await ask('Cloud-Sync trennen?','Das Gist bleibt auf GitHub erhalten, dieses Gerät gleicht nur nicht mehr ab. Die Daten auf dem Gerät bleiben.','Trennen')) return;
   SYNC=null; saveJ('sync',null); syncStatus(); renderDiag();
 };
-const APP_VERSION='2026-12-28 (9)';
+const APP_VERSION='2026-12-30 (10)';
 function renderDiag(){
   $('verInfo').textContent='App '+APP_VERSION;
   if(window.caches&&caches.keys) caches.keys().then(k=>{ k=k.filter(x=>x.startsWith('kasse-')); if(k.length) $('verInfo').textContent='App '+APP_VERSION+', Offline-Speicher '+k.join(', '); }).catch(()=>{});

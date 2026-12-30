@@ -11,6 +11,7 @@ Technisch aufgebaut wie *Español de bolsillo*: statische Web-App, offline nutzb
 | `style.css` | Aussehen (hell/dunkel, wie die Spanisch-App) |
 | `fonts/` | Schriften (Figtree und Literata, frei unter OFL, siehe `fonts/OFL.txt`) |
 | `app.js` | Programmlogik: Aufteilen, Salden, Schulden vereinfachen, Cloud-Sync, Sicherung |
+| `wisch.js` | Wischgeste für „zurück“ |
 | `sw.js` | Service Worker — macht die App offline nutzbar |
 | `manifest.webmanifest` | Name, Farben, Vollbildmodus |
 | `icon-180.png` / `icon-512.png` | Icons für Homescreen und App-Umschalter |
@@ -41,7 +42,12 @@ Jedes Gerät schreibt eine eigene Datei `kasse-<gerät>.json`. Beim Abgleich wir
 neuere Stand übernommen, Löschungen werden mit übertragen. Gleichzeitig auf beiden iPhones erfasste
 Ausgaben gehen deshalb nicht verloren.
 
+## Wischen
+
+Nach rechts wischen geht zurück. Ausgelöst wird beim Loslassen, wer den Finger zurückzieht, bricht ab.
+Ist in einem Formular schon etwas eingetragen, geht es nur über den Knopf zurück, damit nichts verloren geht.
+
 ## Aktualisieren
 
-Geänderte Datei hochladen und in `sw.js` die erste Zeile hochzählen (aktuell `const CACHE = 'kasse-v9';`, beim nächsten Mal `kasse-v10`),
+Geänderte Datei hochladen und in `sw.js` die erste Zeile hochzählen (aktuell `const CACHE = 'kasse-v10';`, beim nächsten Mal `kasse-v11`),
 sonst bleibt auf dem iPhone die alte Fassung im Zwischenspeicher.

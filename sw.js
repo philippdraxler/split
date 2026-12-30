@@ -1,5 +1,5 @@
-const CACHE = 'kasse-v9';
-const FILES = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest', './icon-180.png', './icon-512.png', './fonts/figtree.woff2', './fonts/literata.woff2'];
+const CACHE = 'kasse-v10';
+const FILES = ['./', './index.html', './style.css', './app.js', './wisch.js', './manifest.webmanifest', './icon-180.png', './icon-512.png', './fonts/figtree.woff2', './fonts/literata.woff2'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

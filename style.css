@@ -362,3 +362,8 @@ nav button[aria-selected=true]{color:var(--pri)}
   .xbar i{transition:none}
   .rosette.draw path{animation:none;stroke-dashoffset:0}
 }
+
+/* ---------- Wischgesten (wisch.js) ---------- */
+html,body,main{overflow-x:clip}
+#swb{position:fixed;top:42%;left:14px;z-index:40;max-width:62vw;padding:11px 18px;border-radius:24px;background:var(--card);color:var(--soft);font:500 16px/1.25 var(--font);pointer-events:none}
+#swb[hidden]{display:none} #swb.on{background:var(--btn);color:var(--on-btn)}
